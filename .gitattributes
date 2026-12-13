@@ -1,0 +1,5 @@
+# Text files are LF in the repository and in working copies.
+* text=auto eol=lf
+*.cpp text diff=cpp
+*.h text diff=cpp
+*.md text diff=markdown
