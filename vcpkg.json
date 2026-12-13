@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "arcstone-mcp",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "builtin-baseline": "d61bdbe8c18ee7c75b35268d153550ea6a17a7e1",
+  "dependencies": [
+    "catch2",
+    "nlohmann-json"
+  ]
+}
