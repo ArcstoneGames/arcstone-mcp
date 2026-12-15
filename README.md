@@ -39,6 +39,43 @@ message batches, HTTP.
 
 While `run_stdio()` runs, only replies reach stdout: anything else printed there goes to stderr.
 
+## Rebuild a server while a client is connected
+
+A client keeps its server running, and Windows does not let a running program be overwritten.
+The proxy sits between the two, runs a copy of the server and switches to a new build at the
+next request:
+
+```
+client  <-- stdio -->  my_tool_mcp_proxy.exe  <-- stdio -->  copy of my_tool.exe
+```
+
+In CMake, under a name of your own, which is also the name of its messages and of its folder of
+copies:
+
+```cmake
+arcstone_mcp_add_proxy(my_tool_mcp_proxy)
+```
+
+Give the client the proxy as its command, and the server's whole command as the arguments:
+
+```json
+{"command": "my_tool_mcp_proxy.exe", "args": ["my_tool.exe", "mcp"]}
+```
+
+- Messages pass through unchanged. The proxy answers only those that are not valid JSON-RPC.
+- Before each request it compares the date and size of the server program with those of its copy.
+  A new build is started and has to answer before the old one is stopped; until it does, the old
+  one answers and the proxy says why on stderr.
+- A new server gets the `initialize` message of the client again, if there was one.
+- If the server ends during a call, the client gets an error. The call is not made again.
+- The copies are in `<temporary folder>/<proxy name>`. They are deleted when the client leaves, or
+  by the next proxy of that name if this one was killed. The server ends with the proxy.
+- The proxy can be rebuilt while it runs. Clients use the new one once they reconnect.
+
+Limits: Windows only for now. Only the `.exe` is copied, not DLLs beside it. The server must not
+send messages on its own: between two requests they wait for the next one, and a request of the
+server to the client is never answered while a call is under way.
+
 ## Build and test
 
 Needs CMake 3.28, Visual Studio 2026 (MSVC or clang) and [vcpkg](https://github.com/microsoft/vcpkg),

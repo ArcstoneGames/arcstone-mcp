@@ -35,6 +35,7 @@ inline constexpr int parse_error = -32700;
 inline constexpr int invalid_request = -32600;
 inline constexpr int method_not_found = -32601;
 inline constexpr int invalid_parameters = -32602;
+inline constexpr int internal_error = -32603;
 inline constexpr int unsupported_protocol_version = -32022;
 
 // The JSON Schema type of a parameter.
