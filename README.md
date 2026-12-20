@@ -7,7 +7,7 @@ Small C++ library for [Model Context Protocol](https://modelcontextprotocol.io) 
 ```cpp
 #include <arcstone/mcp.h>
 
-arcstone::mcp::Server server({.name = "mythos", .version = "0.1.0"});
+arcstone::mcp::Server server({.name = "my_project_mcp", .version = "0.1.0"});
 server.add_tool({
     .name = "query",
     .description = "Show where an ID is defined and what uses it",
