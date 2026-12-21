@@ -14,7 +14,7 @@ It is open source under the Apache License 2.0 (see [`LICENSE`](LICENSE)). Every
 ## Rules for agents
 
 * Sign off every commit (`git commit -s`).
-* Work locally for now: commit, but do not add a remote, push or open pull requests until the owner says so.
+* Push only when the owner asks.
 * The full check is both workflows, which build and test Debug and Release: `cmake --workflow --preset msvc` and `cmake --workflow --preset clang`. Never commit before it has passed on the code to commit, even if the review is already approved. A change to `.md` files only needs no check.
 * Do not make the owner wait for the tests to see a review. Start the full check as a background process, then create the review right away with the check marked as started. Give the owner the review's link in your reply and end your turn. When the check ends, report its result in the review and in a short reply.
 * Do not change the code while the check runs: its result would be for other code. If it fails, fix the problem, run it again and push a new round.
