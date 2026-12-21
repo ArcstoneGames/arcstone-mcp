@@ -156,11 +156,13 @@ private:
         case EMessage::Invalid:
             // Not forwarded: not every server answers such a message, and the
             // proxy would wait for the reply.
-            send_to_client(error_reply(message.id, message.error_code,
-                                       message.error_code == protocol::parse_error ? "Parse error: not JSON"
-                                                                                   : "Invalid request"));
+            send_to_client(
+                error_reply(message.id, message.error_code,
+                            message.error_code == protocol::parse_error ? "Parse error: not JSON" : "Invalid request"));
             break;
-        case EMessage::Request: forward_request(line, message); break;
+        case EMessage::Request:
+            forward_request(line, message);
+            break;
         case EMessage::Notification:
             if (message.method == "notifications/initialized") {
                 initialized_ = line;
@@ -279,8 +281,8 @@ private:
         Message reply;
         ERead read = server->write_line(check) ? ERead::Line : ERead::Closed;
         while (read == ERead::Line && !is_reply_to(id, reply)) {
-            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-                deadline - std::chrono::steady_clock::now());
+            const auto left =
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
             read = server->read_line(line, std::max(left, std::chrono::milliseconds{0}));
             if (read == ERead::Line) {
                 reply = read_message(line);

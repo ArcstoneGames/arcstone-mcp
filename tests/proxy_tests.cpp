@@ -160,7 +160,8 @@ TEST_CASE("messages pass through the proxy unchanged") {
     const std::string meta = stateless_meta.dump();
     const std::vector<std::vector<std::string>> sessions = {
         {std::string(initialize), std::string(initialized), R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})",
-         R"({ "id":3, "params":{"name":"build"},"method":"tools/call", "jsonrpc":"2.0"})" "\r",
+         R"({ "id":3, "params":{"name":"build"},"method":"tools/call", "jsonrpc":"2.0"})"
+         "\r",
          R"({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"large"}})",
          R"({"jsonrpc":"2.0","id":"é","method":"no/such/method"})"},
         {std::format(R"({{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{{"_meta":{}}}}})", meta),
@@ -355,7 +356,8 @@ TEST_CASE("the proxy can be rebuilt while it runs") {
         return std::system(std::format("\"\"{}\" {}\"", CMAKE_PROGRAM, arguments).c_str());
     };
     const std::string build_folder = PROXY_PROJECT_BUILD;
-    const std::string configure = std::format("-S \"{}\" -B \"{}\" {}", PROXY_PROJECT, build_folder, PROXY_PROJECT_OPTIONS);
+    const std::string configure =
+        std::format("-S \"{}\" -B \"{}\" {}", PROXY_PROJECT, build_folder, PROXY_PROJECT_OPTIONS);
     const std::string build = std::format("--build \"{}\" --config {}", build_folder, BUILD_CONFIGURATION);
     const fs::path program = fs::path(build_folder) / "bin" / "rebuilt_proxy.exe";
     const auto is_answering = [](Process& running) {

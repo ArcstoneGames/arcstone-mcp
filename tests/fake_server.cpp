@@ -38,18 +38,16 @@ int main(int argument_count, char** arguments) {
         {.name = "is_initialized", .description = "", .parameters = {}, .handler = [&](const mcp::Arguments&) {
              return mcp::text(is_initialized ? "yes" : "no");
          }});
-    server.add_tool(
-        {.name = "arguments", .description = "", .parameters = {}, .handler = [&](const mcp::Arguments&) {
-             std::string text;
-             for (int index = 1; index < argument_count; ++index) {
-                 text += std::string("[") + arguments[index] + "]";
-             }
-             return mcp::text(text);
-         }});
-    server.add_tool(
-        {.name = "process_id", .description = "", .parameters = {}, .handler = [](const mcp::Arguments&) {
-             return mcp::text(std::to_string(_getpid()));
-         }});
+    server.add_tool({.name = "arguments", .description = "", .parameters = {}, .handler = [&](const mcp::Arguments&) {
+                         std::string text;
+                         for (int index = 1; index < argument_count; ++index) {
+                             text += std::string("[") + arguments[index] + "]";
+                         }
+                         return mcp::text(text);
+                     }});
+    server.add_tool({.name = "process_id", .description = "", .parameters = {}, .handler = [](const mcp::Arguments&) {
+                         return mcp::text(std::to_string(_getpid()));
+                     }});
     server.add_tool({.name = "large", .description = "", .parameters = {}, .handler = [](const mcp::Arguments&) {
                          return mcp::text(std::string(1'000'000, 'x'));
                      }});

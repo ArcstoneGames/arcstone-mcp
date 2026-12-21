@@ -41,11 +41,16 @@ inline constexpr int unsupported_protocol_version = -32022;
 // The JSON Schema type of a parameter.
 constexpr std::string_view schema_type(EType type) {
     switch (type) {
-    case EType::String: return "string";
-    case EType::Integer: return "integer";
-    case EType::Number: return "number";
-    case EType::Boolean: return "boolean";
-    case EType::StringList: return "array";
+    case EType::String:
+        return "string";
+    case EType::Integer:
+        return "integer";
+    case EType::Number:
+        return "number";
+    case EType::Boolean:
+        return "boolean";
+    case EType::StringList:
+        return "array";
     }
     return "string";
 }
@@ -53,11 +58,16 @@ constexpr std::string_view schema_type(EType type) {
 // The type in words, for messages.
 constexpr std::string_view describe(EType type) {
     switch (type) {
-    case EType::String: return "a string";
-    case EType::Integer: return "an integer";
-    case EType::Number: return "a number";
-    case EType::Boolean: return "true or false";
-    case EType::StringList: return "a list of strings";
+    case EType::String:
+        return "a string";
+    case EType::Integer:
+        return "an integer";
+    case EType::Number:
+        return "a number";
+    case EType::Boolean:
+        return "true or false";
+    case EType::StringList:
+        return "a list of strings";
     }
     return "a value";
 }

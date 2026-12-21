@@ -75,8 +75,8 @@ Handle inheritable_stderr() {
         return Handle(copy);
     }
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-    return Handle(CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING,
-                              0, nullptr));
+    return Handle(CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0,
+                              nullptr));
 }
 
 // The attributes of a process to create.
@@ -229,9 +229,7 @@ ERead Process::read_line(std::string& line, std::optional<std::chrono::milliseco
     }
 }
 
-bool Process::is_running() const {
-    return WaitForSingleObject(handles_->process.get(), 0) == WAIT_TIMEOUT;
-}
+bool Process::is_running() const { return WaitForSingleObject(handles_->process.get(), 0) == WAIT_TIMEOUT; }
 
 int Process::stop() {
     handles_->input.close();

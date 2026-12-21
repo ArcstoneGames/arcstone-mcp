@@ -44,16 +44,15 @@ mcp::Server make_server() {
                          }
                          return mcp::text(answer);
                      }});
-    server.add_tool({.name = "fail",
-                     .description = "Always fails",
-                     .parameters = {},
-                     .handler = [](const mcp::Arguments&) { return mcp::error("nothing to do"); }});
-    server.add_tool({.name = "throw",
-                     .description = "Always throws",
-                     .parameters = {},
-                     .handler = [](const mcp::Arguments&) -> mcp::ToolResult {
-                         throw std::runtime_error("disk gone");
-                     }});
+    server.add_tool(
+        {.name = "fail", .description = "Always fails", .parameters = {}, .handler = [](const mcp::Arguments&) {
+             return mcp::error("nothing to do");
+         }});
+    server.add_tool(
+        {.name = "throw",
+         .description = "Always throws",
+         .parameters = {},
+         .handler = [](const mcp::Arguments&) -> mcp::ToolResult { throw std::runtime_error("disk gone"); }});
     return server;
 }
 
@@ -86,13 +85,9 @@ Json initialize(const std::string& version) {
                                   {"clientInfo", {{"name", "client"}, {"version", "1"}}}});
 }
 
-std::string text_of(const Json& reply) {
-    return reply.at("result").at("content").at(0).at("text").get<std::string>();
-}
+std::string text_of(const Json& reply) { return reply.at("result").at("content").at(0).at("text").get<std::string>(); }
 
-int code_of(const Json& reply) {
-    return reply.at("error").at("code").get<int>();
-}
+int code_of(const Json& reply) { return reply.at("error").at("code").get<int>(); }
 
 } // namespace
 
@@ -120,10 +115,8 @@ TEST_CASE("a session that opens with initialize") {
     CHECK(schema["properties"]["steps"]["items"]["type"] == "string");
     CHECK_FALSE(listed["result"]["tools"][1]["inputSchema"].contains("required"));
 
-    const Json arguments = {
-        {"name", "ada"}, {"count", 3}, {"ratio", 0.5}, {"loud", true}, {"steps", {"a", "b"}}};
-    const Json called =
-        send(server, request("tools/call", {{"name", "describe"}, {"arguments", arguments}}));
+    const Json arguments = {{"name", "ada"}, {"count", 3}, {"ratio", 0.5}, {"loud", true}, {"steps", {"a", "b"}}};
+    const Json called = send(server, request("tools/call", {{"name", "describe"}, {"arguments", arguments}}));
     CHECK(called["result"]["isError"] == false);
     CHECK(text_of(called) == "ada 3 5 loud a b counted");
 }
@@ -151,8 +144,7 @@ TEST_CASE("a session of revision 2026-07-28") {
     CHECK(listed["result"]["ttlMs"] == 0);
     CHECK(listed["result"]["cacheScope"] == "private");
 
-    const Json called =
-        send(server, stateless("tools/call", {{"name", "describe"}, {"arguments", {{"name", "bo"}}}}));
+    const Json called = send(server, stateless("tools/call", {{"name", "describe"}, {"arguments", {{"name", "bo"}}}}));
     CHECK(called["result"]["resultType"] == "complete");
     CHECK_FALSE(called["result"].contains("ttlMs"));
     CHECK(text_of(called) == "bo 0 0 quiet");
@@ -167,8 +159,7 @@ TEST_CASE("requests that name a revision badly are refused") {
     other["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"] = "2030-01-01";
     const Json refused = send(server, other);
     CHECK(code_of(refused) == -32022);
-    CHECK(refused["error"]["data"] ==
-          Json{{"supported", Json::array({"2026-07-28"})}, {"requested", "2030-01-01"}});
+    CHECK(refused["error"]["data"] == Json{{"supported", Json::array({"2026-07-28"})}, {"requested", "2030-01-01"}});
 
     other["params"]["_meta"].erase("io.modelcontextprotocol/clientCapabilities");
     CHECK(code_of(send(server, other)) == -32022);
@@ -196,8 +187,7 @@ TEST_CASE("a call that cannot be done is a failed result, with what to change") 
     CHECK(failure("describe", Json::object()) == "describe needs the argument 'name'");
     CHECK(failure("describe", {{"name", nullptr}}) == "describe needs the argument 'name'");
     CHECK(failure("describe", {{"name", 1}}) == "argument 'name' of describe must be a string");
-    CHECK(failure("describe", {{"name", "a"}, {"count", 1.5}}) ==
-          "argument 'count' of describe must be an integer");
+    CHECK(failure("describe", {{"name", "a"}, {"count", 1.5}}) == "argument 'count' of describe must be an integer");
     CHECK(failure("describe", {{"name", "a"}, {"count", 18446744073709551615ull}}) ==
           "argument 'count' of describe must be an integer");
     CHECK(failure("describe", {{"name", "a"}, {"steps", {"a", 2}}}) ==

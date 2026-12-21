@@ -61,9 +61,7 @@ public:
     std::int64_t integer(std::string_view name) const { return get<std::int64_t>(name); }
     double number(std::string_view name) const { return get<double>(name); }
     bool boolean(std::string_view name) const { return get<bool>(name); }
-    std::vector<std::string> string_list(std::string_view name) const {
-        return get<std::vector<std::string>>(name);
-    }
+    std::vector<std::string> string_list(std::string_view name) const { return get<std::vector<std::string>>(name); }
 
 private:
     // Asking for another type than the parameter's throws, which the caller of
@@ -83,14 +81,10 @@ struct ToolResult {
 };
 
 // The answer of a tool that worked.
-constexpr ToolResult text(std::string answer) {
-    return {.text = std::move(answer), .is_error = false};
-}
+constexpr ToolResult text(std::string answer) { return {.text = std::move(answer), .is_error = false}; }
 
 // The answer of a tool that failed: say what to do about it.
-constexpr ToolResult error(std::string message) {
-    return {.text = std::move(message), .is_error = true};
-}
+constexpr ToolResult error(std::string message) { return {.text = std::move(message), .is_error = true}; }
 
 struct Tool {
     std::string name{};

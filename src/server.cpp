@@ -31,18 +31,14 @@ struct Reply {
     std::optional<ProtocolError> error;
 };
 
-Reply succeed(Json result) {
-    return {.result = std::move(result), .error = std::nullopt};
-}
+Reply succeed(Json result) { return {.result = std::move(result), .error = std::nullopt}; }
 
 Reply refuse(int code, std::string message, Json data = nullptr) {
     return {.result = nullptr, .error = ProtocolError{code, std::move(message), std::move(data)}};
 }
 
 // A message as one line. Text that is not UTF-8 must not stop the server.
-std::string serialize(const Json& message) {
-    return message.dump(-1, ' ', false, Json::error_handler_t::replace);
-}
+std::string serialize(const Json& message) { return message.dump(-1, ' ', false, Json::error_handler_t::replace); }
 
 // id is nullptr when the request's could not be read.
 std::string response(const Json* id, Reply reply) {
@@ -187,8 +183,7 @@ Reply list_tools(const std::vector<Tool>& tools, const Json& parameters) {
     }
     Json list = Json::array();
     for (const Tool& tool : tools) {
-        list.push_back(
-            {{"name", tool.name}, {"description", tool.description}, {"inputSchema", input_schema(tool)}});
+        list.push_back({{"name", tool.name}, {"description", tool.description}, {"inputSchema", input_schema(tool)}});
     }
     return succeed({{"tools", std::move(list)}});
 }
@@ -216,13 +211,9 @@ Reply unknown_method(std::string_view method) {
     return refuse(protocol::method_not_found, std::format("Method not found: {}", method));
 }
 
-Json capabilities() {
-    return {{"tools", Json::object()}};
-}
+Json capabilities() { return {{"tools", Json::object()}}; }
 
-Json identity(const ServerInfo& info) {
-    return {{"name", info.name}, {"version", info.version}};
-}
+Json identity(const ServerInfo& info) { return {{"name", info.name}, {"version", info.version}}; }
 
 // A request that names its revision: it stands on its own.
 Reply answer_stateless(const ServerInfo& info, const std::vector<Tool>& tools, std::string_view method,
@@ -235,16 +226,16 @@ Reply answer_stateless(const ServerInfo& info, const std::vector<Tool>& tools, s
                       {{"supported", Json::array({protocol::stateless_version})}, {"requested", *version}});
     }
     if (version == nullptr || client == nullptr || !client->is_object()) {
-        return refuse(protocol::invalid_parameters,
-                      std::format("_meta needs {} and {}", protocol::meta_protocol_version,
-                                  protocol::meta_client_capabilities));
+        return refuse(
+            protocol::invalid_parameters,
+            std::format("_meta needs {} and {}", protocol::meta_protocol_version, protocol::meta_client_capabilities));
     }
 
     Reply reply;
     bool is_cacheable = false;
     if (method == "server/discover") {
-        reply = succeed({{"supportedVersions", Json::array({protocol::stateless_version})},
-                         {"capabilities", capabilities()}});
+        reply = succeed(
+            {{"supportedVersions", Json::array({protocol::stateless_version})}, {"capabilities", capabilities()}});
         is_cacheable = true;
     } else if (method == "tools/list") {
         reply = list_tools(tools, parameters);
@@ -270,11 +261,9 @@ Reply initialize(const ServerInfo& info, const Json& parameters) {
     if (requested == nullptr) {
         return refuse(protocol::invalid_parameters, "initialize needs a protocolVersion");
     }
-    const std::string_view version = protocol::supports_initialize(*requested)
-                                         ? std::string_view(*requested)
-                                         : protocol::latest_initialize_version;
-    return succeed(
-        {{"protocolVersion", version}, {"capabilities", capabilities()}, {"serverInfo", identity(info)}});
+    const std::string_view version =
+        protocol::supports_initialize(*requested) ? std::string_view(*requested) : protocol::latest_initialize_version;
+    return succeed({{"protocolVersion", version}, {"capabilities", capabilities()}, {"serverInfo", identity(info)}});
 }
 
 } // namespace
@@ -294,8 +283,8 @@ std::optional<std::string> Server::handle(std::string_view message_text) {
     }
     const Json* id = find(message, "id");
     if (id != nullptr && !id->is_string() && !id->is_number_integer()) {
-        return response(nullptr, refuse(protocol::invalid_request,
-                                        "Invalid request: the id must be a string or an integer"));
+        return response(nullptr,
+                        refuse(protocol::invalid_request, "Invalid request: the id must be a string or an integer"));
     }
     const std::string* method = find_string(message, "method");
     if (method == nullptr) {

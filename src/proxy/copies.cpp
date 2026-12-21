@@ -18,8 +18,8 @@ constexpr std::wstring_view lock_extension = L".lock";
 
 // Fails while another process has the file open.
 Handle open_lock(const fs::path& file, DWORD creation) {
-    return Handle(CreateFileW(file.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, creation, FILE_ATTRIBUTE_NORMAL,
-                              nullptr));
+    return Handle(
+        CreateFileW(file.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, creation, FILE_ATTRIBUTE_NORMAL, nullptr));
 }
 
 // Deletes the file once the handle closes.
@@ -103,8 +103,6 @@ fs::path Copies::add(const fs::path& program, std::string& reason) {
     return copy;
 }
 
-void Copies::remove(const fs::path& copy) {
-    remove_folder(copy.parent_path());
-}
+void Copies::remove(const fs::path& copy) { remove_folder(copy.parent_path()); }
 
 } // namespace arcstone::mcp::proxy
