@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '& (Join-Path $env:CLAUDE_PROJECT_DIR .claude/hooks/format_cpp.ps1)'",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
