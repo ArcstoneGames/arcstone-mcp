@@ -247,6 +247,13 @@ Json capabilities() { return {{"tools", Json::object()}}; }
 
 Json identity(const ServerInfo& info) { return {{"name", info.name}, {"version", info.version}}; }
 
+// Adds the instructions, if there are any, to what a client gets when it connects.
+void add_instructions(Json& result, const ServerInfo& info) {
+    if (!info.instructions.empty()) {
+        result["instructions"] = info.instructions;
+    }
+}
+
 // A request that names its revision: it stands on its own.
 Reply answer_stateless(const ServerInfo& info, const std::vector<Tool>& tools, std::string_view method,
                        const Json& parameters, const Json& meta) {
@@ -268,6 +275,7 @@ Reply answer_stateless(const ServerInfo& info, const std::vector<Tool>& tools, s
     if (method == "server/discover") {
         reply = succeed(
             {{"supportedVersions", Json::array({protocol::stateless_version})}, {"capabilities", capabilities()}});
+        add_instructions(reply.result, info);
         is_cacheable = true;
     } else if (method == "tools/list") {
         reply = list_tools(tools, parameters);
@@ -295,7 +303,9 @@ Reply initialize(const ServerInfo& info, const Json& parameters) {
     }
     const std::string_view version =
         protocol::supports_initialize(*requested) ? std::string_view(*requested) : protocol::latest_initialize_version;
-    return succeed({{"protocolVersion", version}, {"capabilities", capabilities()}, {"serverInfo", identity(info)}});
+    Json result = {{"protocolVersion", version}, {"capabilities", capabilities()}, {"serverInfo", identity(info)}};
+    add_instructions(result, info);
+    return succeed(std::move(result));
 }
 
 } // namespace

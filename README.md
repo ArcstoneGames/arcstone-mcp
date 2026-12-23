@@ -25,6 +25,10 @@ Parameter types are `String` (the default), `Integer`, `Number`, `Boolean` and `
 A `String` can list its `allowed_values`, such as `{"debug", "info", "error"}`.
 The server checks the arguments of a call against all this before the handler runs.
 
+What a model should know about the whole server, such as when to look for its tools, goes in
+`.instructions`, next to the name and the version. Keep it short: Claude Code, for one, cuts a long
+text.
+
 Set `is_read_only` on a tool that changes nothing: a client may then allow it where it refuses
 others, as Claude Code does in plan mode. Calls still run one at a time.
 
@@ -76,6 +80,7 @@ Give the client the proxy as its command, and the server's whole command as the 
   one answers and the proxy says why on stderr.
 - After a switch it sends `notifications/tools/list_changed`, whether or not the tools differ. A client
   that supports it asks for the list again, and so sees new tools without reconnecting.
+- A client reads the `instructions` only when it connects. It gets changed ones once it reconnects.
 - A new server gets the `initialize` message of the client again, if there was one.
 - If the server ends during a call, the client gets an error. The call is not made again.
 - The copies are in `<temporary folder>/<proxy name>`. They are deleted when the client leaves, or

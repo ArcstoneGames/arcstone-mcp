@@ -165,6 +165,19 @@ TEST_CASE("a session of revision 2026-07-28") {
     CHECK(code_of(send(server, stateless("ping"))) == -32601);
 }
 
+TEST_CASE("the instructions are sent when a client connects, if there are any") {
+    mcp::Server server({.name = "test", .version = "1", .instructions = "Look here first."});
+    const Json opened = send(server, initialize("2025-11-25"));
+    CHECK(opened["result"]["instructions"] == "Look here first.");
+    CHECK(opened["result"]["serverInfo"] == Json{{"name", "test"}, {"version", "1"}});
+    CHECK(send(server, stateless("server/discover"))["result"]["instructions"] == "Look here first.");
+    CHECK_FALSE(send(server, stateless("tools/list"))["result"].contains("instructions"));
+
+    mcp::Server without = make_server();
+    CHECK_FALSE(send(without, initialize("2025-11-25"))["result"].contains("instructions"));
+    CHECK_FALSE(send(without, stateless("server/discover"))["result"].contains("instructions"));
+}
+
 TEST_CASE("requests that name a revision badly are refused") {
     mcp::Server server = make_server();
 

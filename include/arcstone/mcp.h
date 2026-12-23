@@ -104,6 +104,10 @@ struct Tool {
 struct ServerInfo {
     std::string name{};
     std::string version{};
+    // What a model should know to use the server well, beyond what each tool
+    // says of itself. Sent once, when a client connects. Keep it short: a
+    // client may cut it.
+    std::string instructions{};
 };
 
 class Server {
