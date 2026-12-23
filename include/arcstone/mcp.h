@@ -114,8 +114,8 @@ class Server {
 public:
     explicit Server(ServerInfo info) : info_(std::move(info)) {}
 
-    // Tools are listed in the order they were added. Each needs a handler and
-    // a name of its own (checked with an assert).
+    // Tools are listed in the order they were added. Each needs a handler and a
+    // name of its own: one that lacks them is left out, and stderr says why.
     void add_tool(Tool tool);
 
     // Handles one message and returns the reply, without a newline, or nothing

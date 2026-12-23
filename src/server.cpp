@@ -6,9 +6,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <cassert>
 #include <exception>
 #include <format>
+#include <iostream>
 #include <istream>
 #include <limits>
 #include <ostream>
@@ -178,6 +178,20 @@ ToolResult call(const Tool& tool, const Json& given) {
     }
 }
 
+// Says why a tool cannot be added to the others, if it cannot.
+std::optional<std::string> find_mistake(const std::vector<Tool>& tools, const Tool& tool) {
+    if (tool.name.empty()) {
+        return "a tool was not added: it has no name";
+    }
+    if (!tool.handler) {
+        return std::format("tool '{}' was not added: it has no handler", tool.name);
+    }
+    if (std::ranges::find(tools, tool.name, &Tool::name) != tools.end()) {
+        return std::format("tool '{}' was not added: another tool has this name", tool.name);
+    }
+    return std::nullopt;
+}
+
 Json input_schema(const Tool& tool) {
     Json properties = Json::object();
     Json required = Json::array();
@@ -311,9 +325,9 @@ Reply initialize(const ServerInfo& info, const Json& parameters) {
 } // namespace
 
 void Server::add_tool(Tool tool) {
-    assert(!tool.name.empty() && tool.handler);
-    for ([[maybe_unused]] const Tool& added : tools_) {
-        assert(added.name != tool.name);
+    if (const auto mistake = find_mistake(tools_, tool)) {
+        std::cerr << std::format("arcstone-mcp: {}\n", *mistake) << std::flush;
+        return;
     }
     tools_.push_back(std::move(tool));
 }

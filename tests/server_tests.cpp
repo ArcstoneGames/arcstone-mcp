@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
+#include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -246,6 +247,33 @@ TEST_CASE("allowed values on another type than String fail the calls that give t
     CHECK(text_of(refused) ==
           "argument 'from' of count is declared wrongly in the server: only a string can have allowed values");
     CHECK(text_of(send(server, request("tools/call", {{"name", "count"}}))) == "counted");
+}
+
+TEST_CASE("a tool that is declared wrongly is left out, and stderr says why") {
+    const auto says = [](const std::string& answer) {
+        return [answer](const mcp::Arguments&) { return mcp::text(answer); };
+    };
+    mcp::Server server({.name = "test", .version = "1"});
+    std::ostringstream errors;
+    std::streambuf* const real_errors = std::cerr.rdbuf(errors.rdbuf());
+    server.add_tool({.name = "same", .handler = says("first")});
+    server.add_tool({.name = "same", .handler = says("second")});
+    server.add_tool({.name = "empty"});
+    server.add_tool({.handler = says("nameless")});
+    server.add_tool({.name = "good", .handler = says("good")});
+    std::cerr.rdbuf(real_errors);
+    CHECK(errors.str() == "arcstone-mcp: tool 'same' was not added: another tool has this name\n"
+                          "arcstone-mcp: tool 'empty' was not added: it has no handler\n"
+                          "arcstone-mcp: a tool was not added: it has no name\n");
+
+    send(server, initialize("2025-11-25"));
+    const Json listed = send(server, request("tools/list"));
+    REQUIRE(listed["result"]["tools"].size() == 2);
+    CHECK(listed["result"]["tools"][0]["name"] == "same");
+    CHECK(listed["result"]["tools"][1]["name"] == "good");
+    CHECK(text_of(send(server, request("tools/call", {{"name", "same"}}))) == "first");
+    CHECK(text_of(send(server, request("tools/call", {{"name", "good"}}))) == "good");
+    CHECK(code_of(send(server, request("tools/call", {{"name", "empty"}}))) == -32602);
 }
 
 TEST_CASE("malformed messages and unknown names are protocol errors") {
