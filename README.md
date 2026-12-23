@@ -11,6 +11,7 @@ arcstone::mcp::Server server({.name = "my_project_mcp", .version = "0.1.0"});
 server.add_tool({
     .name = "query",
     .description = "Show where an ID is defined and what uses it",
+    .is_read_only = true,
     .parameters = {{.name = "project", .description = "Project folder"},
                    {.name = "id", .is_required = false}},
     .handler = [](const arcstone::mcp::Arguments& arguments) -> arcstone::mcp::ToolResult {
@@ -22,6 +23,9 @@ return server.run_stdio();
 
 Parameter types are `String` (the default), `Integer`, `Number`, `Boolean` and `StringList`.
 The server checks the arguments of a call against them before the handler runs.
+
+Set `is_read_only` on a tool that changes nothing: a client may then allow it where it refuses
+others, as Claude Code does in plan mode. Calls still run one at a time.
 
 In CMake:
 

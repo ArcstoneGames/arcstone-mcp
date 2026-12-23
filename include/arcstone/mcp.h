@@ -8,6 +8,7 @@
 //   server.add_tool({
 //       .name = "query",
 //       .description = "Show where an ID is defined and what uses it",
+//       .is_read_only = true,
 //       .parameters = {{.name = "project", .description = "Project folder"},
 //                      {.name = "id", .is_required = false}},
 //       .handler = [](const arcstone::mcp::Arguments& arguments) -> arcstone::mcp::ToolResult {
@@ -89,6 +90,9 @@ constexpr ToolResult error(std::string message) { return {.text = std::move(mess
 struct Tool {
     std::string name{};
     std::string description{};
+    // The tool changes nothing. Clients are told, and may then allow it where
+    // they refuse others, or call it in parallel. Nothing checks that it is true.
+    bool is_read_only = false;
     std::vector<Parameter> parameters{};
     std::function<ToolResult(const Arguments&)> handler{};
 };

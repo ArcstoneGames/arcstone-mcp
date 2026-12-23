@@ -183,7 +183,11 @@ Reply list_tools(const std::vector<Tool>& tools, const Json& parameters) {
     }
     Json list = Json::array();
     for (const Tool& tool : tools) {
-        list.push_back({{"name", tool.name}, {"description", tool.description}, {"inputSchema", input_schema(tool)}});
+        Json entry = {{"name", tool.name}, {"description", tool.description}, {"inputSchema", input_schema(tool)}};
+        if (tool.is_read_only) { // the protocol takes a tool that does not say so for one that changes things
+            entry["annotations"] = {{"readOnlyHint", true}};
+        }
+        list.push_back(std::move(entry));
     }
     return succeed({{"tools", std::move(list)}});
 }

@@ -26,6 +26,7 @@ mcp::Server make_server() {
     mcp::Server server({.name = "test", .version = "1.2"});
     server.add_tool({.name = "describe",
                      .description = "Repeats its arguments",
+                     .is_read_only = true,
                      .parameters = {{.name = "name", .description = "A name"},
                                     {.name = "count", .type = mcp::EType::Integer, .is_required = false},
                                     {.name = "ratio", .type = mcp::EType::Number, .is_required = false},
@@ -114,6 +115,8 @@ TEST_CASE("a session that opens with initialize") {
     CHECK(schema["properties"]["count"]["type"] == "integer");
     CHECK(schema["properties"]["steps"]["items"]["type"] == "string");
     CHECK_FALSE(listed["result"]["tools"][1]["inputSchema"].contains("required"));
+    CHECK(listed["result"]["tools"][0]["annotations"] == Json{{"readOnlyHint", true}});
+    CHECK_FALSE(listed["result"]["tools"][1].contains("annotations"));
 
     const Json arguments = {{"name", "ada"}, {"count", 3}, {"ratio", 0.5}, {"loud", true}, {"steps", {"a", "b"}}};
     const Json called = send(server, request("tools/call", {{"name", "describe"}, {"arguments", arguments}}));
@@ -140,6 +143,7 @@ TEST_CASE("a session of revision 2026-07-28") {
 
     const Json listed = send(server, stateless("tools/list"));
     CHECK(listed["result"]["tools"].size() == 3);
+    CHECK(listed["result"]["tools"][0]["annotations"] == Json{{"readOnlyHint", true}});
     CHECK(listed["result"]["resultType"] == "complete");
     CHECK(listed["result"]["ttlMs"] == 0);
     CHECK(listed["result"]["cacheScope"] == "private");
