@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cassert>
 #include <exception>
 #include <format>
@@ -115,6 +116,21 @@ std::optional<Arguments::Value> read_value(const Json& value, EType type) {
     return std::nullopt;
 }
 
+// The allowed values are those of a String.
+bool is_allowed(const Arguments::Value& value, const Parameter& parameter) {
+    const std::vector<std::string>& allowed = parameter.allowed_values;
+    return allowed.empty() || std::ranges::find(allowed, std::get<std::string>(value)) != allowed.end();
+}
+
+// The allowed values as a message names them: "debug, info, error".
+std::string list_values(const std::vector<std::string>& values) {
+    std::string text;
+    for (const std::string& value : values) {
+        text += (text.empty() ? "" : ", ") + value;
+    }
+    return text;
+}
+
 // Checks the arguments of a call against the tool's parameters and runs it.
 // What is wrong with them is a failed call, not a protocol error, so that the
 // model that made the call reads it and tries again.
@@ -137,10 +153,19 @@ ToolResult call(const Tool& tool, const Json& given) {
             }
             continue;
         }
+        if (parameter.type != EType::String && !parameter.allowed_values.empty()) {
+            return error(std::format("argument '{}' of {} is declared wrongly in the server: only a string can have "
+                                     "allowed values",
+                                     parameter.name, tool.name));
+        }
         auto read = read_value(*value, parameter.type);
         if (!read) {
             return error(std::format("argument '{}' of {} must be {}", parameter.name, tool.name,
                                      protocol::describe(parameter.type)));
+        }
+        if (!is_allowed(*read, parameter)) {
+            return error(std::format("argument '{}' of {} must be one of: {}", parameter.name, tool.name,
+                                     list_values(parameter.allowed_values)));
         }
         values.emplace(parameter.name, std::move(*read));
     }
@@ -160,6 +185,9 @@ Json input_schema(const Tool& tool) {
         Json property = {{"type", protocol::schema_type(parameter.type)}};
         if (parameter.type == EType::StringList) {
             property["items"] = {{"type", "string"}};
+        }
+        if (parameter.type == EType::String && !parameter.allowed_values.empty()) {
+            property["enum"] = parameter.allowed_values;
         }
         if (!parameter.description.empty()) {
             property["description"] = parameter.description;

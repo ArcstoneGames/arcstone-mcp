@@ -22,7 +22,8 @@ return server.run_stdio();
 ```
 
 Parameter types are `String` (the default), `Integer`, `Number`, `Boolean` and `StringList`.
-The server checks the arguments of a call against them before the handler runs.
+A `String` can list its `allowed_values`, such as `{"debug", "info", "error"}`.
+The server checks the arguments of a call against all this before the handler runs.
 
 Set `is_read_only` on a tool that changes nothing: a client may then allow it where it refuses
 others, as Claude Code does in plan mode. Calls still run one at a time.

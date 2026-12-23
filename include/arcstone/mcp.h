@@ -42,13 +42,17 @@ struct Parameter {
     std::string name{};
     EType type = EType::String;
     std::string description{};
+    // The only values that a String may have. Any, when empty. On another type
+    // they are a mistake, and a call that gives the argument fails.
+    std::vector<std::string> allowed_values{};
     bool is_required = true;
 };
 
 // What a tool was called with. The server has already checked it against the
-// tool's parameters: required ones are there and every one has its type. An
-// optional parameter the caller left out reads as empty, zero or false; has()
-// tells it apart from a value that was given.
+// tool's parameters: required ones are there, and every one has its type and is
+// one of the allowed values, if they are listed. An optional parameter the
+// caller left out reads as empty, zero or false; has() tells it apart from a
+// value that was given.
 class Arguments {
 public:
     using Value = std::variant<std::string, std::int64_t, double, bool, std::vector<std::string>>;

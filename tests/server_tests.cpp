@@ -31,7 +31,8 @@ mcp::Server make_server() {
                                     {.name = "count", .type = mcp::EType::Integer, .is_required = false},
                                     {.name = "ratio", .type = mcp::EType::Number, .is_required = false},
                                     {.name = "loud", .type = mcp::EType::Boolean, .is_required = false},
-                                    {.name = "steps", .type = mcp::EType::StringList, .is_required = false}},
+                                    {.name = "steps", .type = mcp::EType::StringList, .is_required = false},
+                                    {.name = "tone", .allowed_values = {"warm", "cold"}, .is_required = false}},
                      .handler = [](const mcp::Arguments& arguments) -> mcp::ToolResult {
                          std::string answer = arguments.string("name") + " " +
                                               std::to_string(arguments.integer("count")) + " " +
@@ -39,6 +40,9 @@ mcp::Server make_server() {
                                               (arguments.boolean("loud") ? " loud" : " quiet");
                          for (const std::string& step : arguments.string_list("steps")) {
                              answer += " " + step;
+                         }
+                         if (arguments.has("tone")) {
+                             answer += " " + arguments.string("tone");
                          }
                          if (arguments.has("count")) {
                              answer += " counted";
@@ -114,6 +118,7 @@ TEST_CASE("a session that opens with initialize") {
     CHECK(schema["properties"]["name"] == Json{{"type", "string"}, {"description", "A name"}});
     CHECK(schema["properties"]["count"]["type"] == "integer");
     CHECK(schema["properties"]["steps"]["items"]["type"] == "string");
+    CHECK(schema["properties"]["tone"] == Json{{"type", "string"}, {"enum", Json::array({"warm", "cold"})}});
     CHECK_FALSE(listed["result"]["tools"][1]["inputSchema"].contains("required"));
     CHECK(listed["result"]["tools"][0]["annotations"] == Json{{"readOnlyHint", true}});
     CHECK_FALSE(listed["result"]["tools"][1].contains("annotations"));
@@ -122,6 +127,10 @@ TEST_CASE("a session that opens with initialize") {
     const Json called = send(server, request("tools/call", {{"name", "describe"}, {"arguments", arguments}}));
     CHECK(called["result"]["isError"] == false);
     CHECK(text_of(called) == "ada 3 5 loud a b counted");
+
+    const Json toned = {{"name", "ada"}, {"tone", "cold"}};
+    CHECK(text_of(send(server, request("tools/call", {{"name", "describe"}, {"arguments", toned}}))) ==
+          "ada 0 0 quiet cold");
 }
 
 TEST_CASE("initialize offers the latest revision to a client asking for another") {
@@ -196,10 +205,34 @@ TEST_CASE("a call that cannot be done is a failed result, with what to change") 
           "argument 'count' of describe must be an integer");
     CHECK(failure("describe", {{"name", "a"}, {"steps", {"a", 2}}}) ==
           "argument 'steps' of describe must be a list of strings");
+    for (const std::string wrong : {"loud", "Warm", ""}) {
+        CHECK(failure("describe", {{"name", "a"}, {"tone", wrong}}) ==
+              "argument 'tone' of describe must be one of: warm, cold");
+    }
+    CHECK(failure("describe", {{"name", "a"}, {"tone", 1}}) == "argument 'tone' of describe must be a string");
     CHECK(failure("describe", {{"name", "a"}, {"nmae", "b"}}) == "describe has no argument 'nmae'");
     CHECK(failure("fail", Json::object()) == "nothing to do");
     CHECK(failure("throw", Json::object()) == "throw failed: disk gone");
     CHECK(failure("fail", nullptr) == "nothing to do");
+}
+
+TEST_CASE("allowed values on another type than String fail the calls that give the argument") {
+    mcp::Server server({.name = "test", .version = "1"});
+    server.add_tool(
+        {.name = "count",
+         .parameters =
+             {{.name = "from", .type = mcp::EType::Integer, .allowed_values = {"1", "2"}, .is_required = false}},
+         .handler = [](const mcp::Arguments&) { return mcp::text("counted"); }});
+    send(server, initialize("2025-11-25"));
+
+    const Json listed = send(server, request("tools/list"));
+    CHECK(listed["result"]["tools"][0]["inputSchema"]["properties"]["from"] == Json{{"type", "integer"}});
+
+    const Json refused = send(server, request("tools/call", {{"name", "count"}, {"arguments", {{"from", 1}}}}));
+    CHECK(refused["result"]["isError"] == true);
+    CHECK(text_of(refused) ==
+          "argument 'from' of count is declared wrongly in the server: only a string can have allowed values");
+    CHECK(text_of(send(server, request("tools/call", {{"name", "count"}}))) == "counted");
 }
 
 TEST_CASE("malformed messages and unknown names are protocol errors") {
