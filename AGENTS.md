@@ -9,13 +9,14 @@ It is open source under the Apache License 2.0 (see [`LICENSE`](LICENSE)). Every
 * `include/arcstone/mcp.h`: the whole public API.
 * `src/`: the server. `src/proxy/`: the proxy, Windows only for now.
 * `cmake/`: `arcstone_mcp_add_proxy`, for the projects that use the proxy.
+* `.github/workflows/`: GitHub builds and tests every preset, Linux included, for pull requests and pushes to `main`.
 * `tests/`: Catch2 tests of the server and of the proxy, and a stdio test run by CMake.
 
 ## Rules for agents
 
 * Sign off every commit (`git commit -s`).
 * Push only when the owner asks.
-* The full check is both workflows, which build and test Debug and Release: `cmake --workflow --preset msvc` and `cmake --workflow --preset clang`. Never commit before it has passed on the code to commit, even if the review is already approved. A change to `.md` files only needs no check.
+* The full check is both Windows workflows, which build and test Debug and Release: `cmake --workflow --preset windows-msvc` and `cmake --workflow --preset windows-clang`. Never commit before it has passed on the code to commit, even if the review is already approved. A change to `.md` files only needs no check.
 * Do not make the owner wait for the tests to see a review. Start the full check as a background process, then create the review right away with the check marked as started. Give the owner the review's link in your reply and end your turn. When the check ends, report its result in the review and in a short reply.
 * Do not change the code while the check runs: its result would be for other code. If it fails, fix the problem, run it again and push a new round.
 * Every C++ file you write or change is formatted with clang-format before you start the full check. The Layout section of [`.claude/rules/cpp.md`](.claude/rules/cpp.md) says how, and what the hook in Claude Code does for you.

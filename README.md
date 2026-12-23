@@ -93,12 +93,13 @@ server to the client is never answered while a call is under way.
 
 ## Build and test
 
-Needs CMake 3.28, Visual Studio 2026 (MSVC or clang) and [vcpkg](https://github.com/microsoft/vcpkg),
-named by the `VCPKG_ROOT` environment variable.
+Needs CMake 3.28 and [vcpkg](https://github.com/microsoft/vcpkg), named by the `VCPKG_ROOT`
+environment variable. On Windows, also Visual Studio 2026 (MSVC or clang); on Linux, clang and Ninja.
 
 ```sh
-cmake --workflow --preset msvc
-cmake --workflow --preset clang
+cmake --workflow --preset windows-msvc
+cmake --workflow --preset windows-clang
+cmake --workflow --preset linux-clang   # the server, without the proxy
 ```
 
 The library's one dependency is [nlohmann-json](https://github.com/nlohmann/json) (MIT),

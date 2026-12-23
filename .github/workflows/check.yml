@@ -1,0 +1,30 @@
+# Builds and tests Debug and Release with each preset, with the command that a
+# person runs (see README.md).
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.preset }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # one compiler's failure says nothing of the others
+      matrix:
+        include:
+          - { preset: windows-msvc, runner: windows-2025 }
+          - { preset: windows-clang, runner: windows-2025 }
+          - { preset: linux-clang, runner: ubuntu-26.04 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use the runner's vcpkg
+        shell: bash
+        run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+      - run: cmake --workflow --preset ${{ matrix.preset }}

@@ -4,19 +4,27 @@
     {
       "name": "base",
       "hidden": true,
-      "generator": "Visual Studio 18 2026",
-      "architecture": "x64",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
     },
-    { "name": "msvc", "inherits": "base", "toolset": "v145" },
-    { "name": "clang", "inherits": "base", "toolset": "ClangCL" }
+    { "name": "windows", "hidden": true, "inherits": "base", "generator": "Visual Studio 18 2026", "architecture": "x64" },
+    { "name": "windows-msvc", "inherits": "windows", "toolset": "v145" },
+    { "name": "windows-clang", "inherits": "windows", "toolset": "ClangCL" },
+    {
+      "name": "linux-clang",
+      "inherits": "base",
+      "generator": "Ninja Multi-Config",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    }
   ],
   "buildPresets": [
-    { "name": "msvc-debug", "configurePreset": "msvc", "configuration": "Debug" },
-    { "name": "msvc-release", "configurePreset": "msvc", "configuration": "Release" },
-    { "name": "clang-debug", "configurePreset": "clang", "configuration": "Debug" },
-    { "name": "clang-release", "configurePreset": "clang", "configuration": "Release" }
+    { "name": "windows-msvc-debug", "configurePreset": "windows-msvc", "configuration": "Debug" },
+    { "name": "windows-msvc-release", "configurePreset": "windows-msvc", "configuration": "Release" },
+    { "name": "windows-clang-debug", "configurePreset": "windows-clang", "configuration": "Debug" },
+    { "name": "windows-clang-release", "configurePreset": "windows-clang", "configuration": "Release" },
+    { "name": "linux-clang-debug", "configurePreset": "linux-clang", "configuration": "Debug" },
+    { "name": "linux-clang-release", "configurePreset": "linux-clang", "configuration": "Release" }
   ],
   "testPresets": [
     {
@@ -25,30 +33,42 @@
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" }
     },
-    { "name": "msvc-debug", "inherits": "test-base", "configurePreset": "msvc", "configuration": "Debug" },
-    { "name": "msvc-release", "inherits": "test-base", "configurePreset": "msvc", "configuration": "Release" },
-    { "name": "clang-debug", "inherits": "test-base", "configurePreset": "clang", "configuration": "Debug" },
-    { "name": "clang-release", "inherits": "test-base", "configurePreset": "clang", "configuration": "Release" }
+    { "name": "windows-msvc-debug", "inherits": "test-base", "configurePreset": "windows-msvc", "configuration": "Debug" },
+    { "name": "windows-msvc-release", "inherits": "test-base", "configurePreset": "windows-msvc", "configuration": "Release" },
+    { "name": "windows-clang-debug", "inherits": "test-base", "configurePreset": "windows-clang", "configuration": "Debug" },
+    { "name": "windows-clang-release", "inherits": "test-base", "configurePreset": "windows-clang", "configuration": "Release" },
+    { "name": "linux-clang-debug", "inherits": "test-base", "configurePreset": "linux-clang", "configuration": "Debug" },
+    { "name": "linux-clang-release", "inherits": "test-base", "configurePreset": "linux-clang", "configuration": "Release" }
   ],
   "workflowPresets": [
     {
-      "name": "msvc",
+      "name": "windows-msvc",
       "steps": [
-        { "type": "configure", "name": "msvc" },
-        { "type": "build", "name": "msvc-debug" },
-        { "type": "test", "name": "msvc-debug" },
-        { "type": "build", "name": "msvc-release" },
-        { "type": "test", "name": "msvc-release" }
+        { "type": "configure", "name": "windows-msvc" },
+        { "type": "build", "name": "windows-msvc-debug" },
+        { "type": "test", "name": "windows-msvc-debug" },
+        { "type": "build", "name": "windows-msvc-release" },
+        { "type": "test", "name": "windows-msvc-release" }
       ]
     },
     {
-      "name": "clang",
+      "name": "windows-clang",
       "steps": [
-        { "type": "configure", "name": "clang" },
-        { "type": "build", "name": "clang-debug" },
-        { "type": "test", "name": "clang-debug" },
-        { "type": "build", "name": "clang-release" },
-        { "type": "test", "name": "clang-release" }
+        { "type": "configure", "name": "windows-clang" },
+        { "type": "build", "name": "windows-clang-debug" },
+        { "type": "test", "name": "windows-clang-debug" },
+        { "type": "build", "name": "windows-clang-release" },
+        { "type": "test", "name": "windows-clang-release" }
+      ]
+    },
+    {
+      "name": "linux-clang",
+      "steps": [
+        { "type": "configure", "name": "linux-clang" },
+        { "type": "build", "name": "linux-clang-debug" },
+        { "type": "test", "name": "linux-clang-debug" },
+        { "type": "build", "name": "linux-clang-release" },
+        { "type": "test", "name": "linux-clang-release" }
       ]
     }
   ]
