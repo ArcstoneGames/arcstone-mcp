@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -82,7 +83,9 @@ public:
         REQUIRE(process_);
         if (kind == EClient::Initialize) {
             send(initialize);
-            CHECK(Json::parse(receive())["result"]["protocolVersion"] == "2025-11-25");
+            const Json opened = Json::parse(receive());
+            CHECK(opened["result"]["protocolVersion"] == "2025-11-25");
+            CHECK(opened["result"]["capabilities"]["tools"]["listChanged"] == true);
             send(initialized);
         } else { // wait until the proxy has made its copy
             call("build");
@@ -91,10 +94,44 @@ public:
 
     void send(std::string_view line) { REQUIRE(process_->write_line(line)); }
 
+    // The next line that is not a notification.
     std::string receive() {
+        for (;;) {
+            std::string line;
+            REQUIRE(process_->read_line(line, reply_time) == ERead::Line);
+            const Json message = Json::parse(line);
+            if (!message.contains("method")) {
+                return line;
+            }
+            notifications_.push_back(message);
+        }
+    }
+
+    // The notifications that came since the last time, with those that still
+    // come within the time given.
+    std::vector<Json> notifications(std::chrono::milliseconds time = std::chrono::milliseconds{0}) {
+        std::string line;
+        while (process_->read_line(line, time) == ERead::Line) {
+            notifications_.push_back(Json::parse(line));
+        }
+        return std::exchange(notifications_, {});
+    }
+
+    // Waits for one that is sent although the client asked for nothing.
+    Json next_notification() {
         std::string line;
         REQUIRE(process_->read_line(line, reply_time) == ERead::Line);
-        return line;
+        return Json::parse(line);
+    }
+
+    // Opens a stream of notifications. Returns the acknowledgement.
+    Json listen(const Json& request_id, const Json& wanted) {
+        send(Json{{"jsonrpc", "2.0"},
+                  {"id", request_id},
+                  {"method", "subscriptions/listen"},
+                  {"params", {{"notifications", wanted}, {"_meta", stateless_meta}}}}
+                 .dump());
+        return next_notification();
     }
 
     std::string call_message(std::string_view tool, const Json& arguments = Json::object()) {
@@ -126,6 +163,7 @@ public:
 private:
     EClient kind_;
     std::unique_ptr<Process> process_;
+    std::vector<Json> notifications_;
     int last_id_ = 0;
 };
 
@@ -136,6 +174,15 @@ proxy::Handle open_process(DWORD access, const std::string& process_id) {
 }
 
 bool has_ended(const proxy::Handle& process) { return WaitForSingleObject(process.get(), 5000) == WAIT_OBJECT_0; }
+
+// What tells a client that the tools have changed.
+const Json list_changed = {{"jsonrpc", "2.0"}, {"method", "notifications/tools/list_changed"}};
+
+Json list_changed_on(const Json& stream_id) {
+    Json notification = list_changed;
+    notification["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"] = stream_id;
+    return notification;
+}
 
 std::string read_file(const fs::path& file) {
     std::ifstream stream(file, std::ios::binary);
@@ -152,7 +199,7 @@ int count_files(const fs::path& folder, std::string_view extension) {
 
 } // namespace
 
-TEST_CASE("messages pass through the proxy unchanged") {
+TEST_CASE("messages pass through the proxy unchanged, but for listChanged") {
     const Folder folder;
     folder.build(FIRST_SERVER);
 
@@ -168,6 +215,7 @@ TEST_CASE("messages pass through the proxy unchanged") {
          std::format(R"({{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{{"_meta":{}}}}})", meta),
          std::format(R"({{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{{"name":"build","_meta":{}}}}})",
                      meta)}};
+    int declared_count = 0;
     for (const std::vector<std::string>& session : sessions) {
         std::string reason;
         const auto direct = Process::start(folder.server(), {}, reason);
@@ -185,10 +233,15 @@ TEST_CASE("messages pass through the proxy unchanged") {
             std::string received;
             REQUIRE(direct->read_line(expected, reply_time) == ERead::Line);
             REQUIRE(proxied->read_line(received, reply_time) == ERead::Line);
+            if (const auto tools = expected.find(R"("tools":{})"); tools != std::string::npos) {
+                expected.replace(tools, 10, R"("tools":{"listChanged":true})");
+                ++declared_count;
+            }
             CHECK(received == expected);
         }
         CHECK(proxied->stop() == 0);
     }
+    CHECK(declared_count == 2); // initialize and server/discover
 }
 
 TEST_CASE("the server gets the arguments given to the proxy") {
@@ -228,6 +281,81 @@ TEST_CASE("the request after a build is answered by the new server") {
         CHECK(client.text("build") == "first");
         CHECK(client.leave() == 0);
     }
+}
+
+TEST_CASE("the client is told that the tools changed when the server is another build") {
+    const Folder folder;
+    for (const EClient kind : {EClient::Initialize, EClient::Stateless}) {
+        folder.build(FIRST_SERVER);
+        Client client(folder, kind);
+        std::vector<Json> expected = {list_changed};
+        if (kind == EClient::Stateless) {
+            const Json acknowledged =
+                client.listen("tools", {{"toolsListChanged", true}, {"promptsListChanged", true}});
+            CHECK(acknowledged["method"] == "notifications/subscriptions/acknowledged");
+            CHECK(acknowledged["params"]["notifications"] == Json{{"toolsListChanged", true}});
+            CHECK(acknowledged["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"] == "tools");
+            client.listen(1000, {{"toolsListChanged", true}});
+            expected = {list_changed_on("tools"), list_changed_on(1000)};
+        }
+
+        // The same build, started again.
+        CHECK(client.call("crash", {{"file", folder.file("trace.txt").string()}}).contains("error"));
+        CHECK(client.text("build") == "first");
+        CHECK(client.notifications().empty());
+
+        // They come before the reply.
+        folder.build(SECOND_SERVER);
+        client.send(client.call_message("build"));
+        for (const Json& notification : expected) {
+            CHECK(client.next_notification() == notification);
+        }
+        CHECK(Json::parse(client.receive())["result"]["content"][0]["text"] == "second");
+        CHECK(client.notifications().empty());
+    }
+}
+
+TEST_CASE("the client is told of a new build while it asks for nothing") {
+    const Folder folder;
+    for (const EClient kind : {EClient::Initialize, EClient::Stateless}) {
+        folder.build(FIRST_SERVER);
+        Client client(folder, kind);
+        if (kind == EClient::Stateless) {
+            client.listen(1000, {{"toolsListChanged", true}});
+        }
+        const std::string process_id = client.text("process_id");
+        const proxy::Handle old_server = open_process(SYNCHRONIZE, process_id);
+
+        // Long enough for several looks at the program.
+        folder.build(BROKEN_SERVER);
+        CHECK(client.notifications(std::chrono::seconds(3)).empty());
+        CHECK(client.text("process_id") == process_id);
+
+        folder.build(SECOND_SERVER);
+        CHECK(client.next_notification() == (kind == EClient::Stateless ? list_changed_on(1000) : list_changed));
+        CHECK(has_ended(old_server));
+        CHECK(client.text("build") == "second");
+        CHECK(client.notifications(std::chrono::seconds(3)).empty());
+        CHECK(client.leave() == 0);
+    }
+}
+
+TEST_CASE("a client of revision 2026-07-28 is told only what it asked for") {
+    const Folder folder;
+    folder.build(FIRST_SERVER);
+    Client client(folder, EClient::Stateless);
+    CHECK(client.listen(1000, {{"promptsListChanged", true}})["params"]["notifications"] == Json::object());
+    client.listen(1001, {{"toolsListChanged", true}});
+    client.listen(1002, {{"toolsListChanged", true}});
+    client.send(R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1001}})");
+    folder.build(SECOND_SERVER);
+    CHECK(client.text("build") == "second");
+    CHECK(client.notifications() == std::vector<Json>{list_changed_on(1002)});
+
+    // Of another revision: the server refuses it.
+    client.send(
+        R"({"jsonrpc":"2.0","id":1003,"method":"subscriptions/listen","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2030-01-01"}}})");
+    CHECK(Json::parse(client.receive())["error"]["code"] == -32022);
 }
 
 TEST_CASE("the old server answers while there is no new one that works") {

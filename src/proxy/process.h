@@ -5,6 +5,8 @@
 // A program run by this one, which talks to it in lines on its stdin and
 // stdout. Windows only for now (process_windows.cpp).
 
+#include "line_reader.h"
+
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -14,12 +16,6 @@
 #include <vector>
 
 namespace arcstone::mcp::proxy {
-
-enum class ERead {
-    Line,
-    Closed, // the program ended, or closed its stdout
-    TimedOut
-};
 
 class Process {
 public:
@@ -37,8 +33,7 @@ public:
     // Adds the end of the line. False if the program no longer reads.
     bool write_line(std::string_view line);
 
-    // The next line, without its '\n'. Waits for as long as it takes when there
-    // is no time limit.
+    // The next line it prints: see LineReader.
     ERead read_line(std::string& line, std::optional<std::chrono::milliseconds> time_limit = std::nullopt);
 
     bool is_running() const;
@@ -55,7 +50,6 @@ private:
     explicit Process(std::unique_ptr<Handles> handles);
 
     std::unique_ptr<Handles> handles_;
-    std::string received_; // read from the program and not returned yet
 };
 
 } // namespace arcstone::mcp::proxy

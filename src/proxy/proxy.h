@@ -4,7 +4,8 @@
 
 // Sits between an MCP client and a server on stdio. It runs a copy of the
 // server program, so that the program can be rebuilt while a client is
-// connected, and switches to the new build at the next request.
+// connected. It switches to the new build at the next request, or soon after the
+// build when there is none, and tells the client that the tools may have changed.
 
 #include <string>
 #include <vector>

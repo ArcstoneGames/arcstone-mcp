@@ -4,7 +4,9 @@
 
 #include "../protocol.h"
 #include "copies.h"
+#include "line_reader.h"
 #include "process.h"
+#include "tool_list.h"
 
 #include <nlohmann/json.hpp>
 
@@ -29,10 +31,12 @@ namespace arcstone::mcp::proxy {
 namespace {
 
 namespace fs = std::filesystem;
-using Json = nlohmann::json;
 
 // How long a server that was just started may take to answer.
 constexpr std::chrono::seconds answer_time{10};
+
+// How often the proxy looks for a new build while the client sends nothing.
+constexpr std::chrono::seconds check_interval{1};
 
 // The id of the proxy's own request, which no client sees.
 constexpr std::string_view check_id = "arcstone-mcp-proxy";
@@ -52,15 +56,16 @@ enum class EMessage { Request, Notification, Response, Invalid };
 
 struct Message {
     EMessage kind = EMessage::Invalid;
-    Json id; // null when there is none
-    std::string method;
+    Json id{}; // null when there is none
+    std::string method{};
+    Json parameters{}; // null when there are none
     bool has_result = false;
     int error_code = protocol::invalid_request; // of an invalid message
 };
 
 Message read_message(std::string_view line) {
     Message message;
-    const Json json = Json::parse(line, nullptr, false);
+    Json json = Json::parse(line, nullptr, false);
     if (json.is_discarded()) {
         message.error_code = protocol::parse_error;
         return message;
@@ -78,6 +83,9 @@ Message read_message(std::string_view line) {
         if (method->is_string() && (!has_id || !message.id.is_null())) {
             message.method = method->get<std::string>();
             message.kind = has_id ? EMessage::Request : EMessage::Notification;
+            if (const auto parameters = json.find("params"); parameters != json.end()) {
+                message.parameters = std::move(*parameters);
+            }
         }
     } else if (message.has_result || json.contains("error")) {
         message.kind = EMessage::Response;
@@ -128,21 +136,26 @@ public:
             say(std::format("there is no server program {}", utf8(program_)));
             return 1;
         }
-        if (const std::string reason = switch_to_new_build(); !reason.empty()) {
+        if (const std::string reason = start_new_build(); !reason.empty()) {
             say(std::format("cannot start the server {}: {}", utf8(program_), reason));
             return 1;
         }
         std::string line;
-        while (std::getline(std::cin, line)) {
-            if (line.find_first_not_of(" \t\r") == std::string::npos) {
-                continue;
-            }
-            forward(line);
-            if (!std::cout) {
-                return 1;
+        while (std::cout) {
+            switch (input_.read_line(line, check_interval)) {
+            case ERead::Line:
+                if (line.find_first_not_of(" \t\r") != std::string::npos) {
+                    forward(line);
+                }
+                break;
+            case ERead::TimedOut:
+                look_for_new_build();
+                break;
+            case ERead::Closed:
+                return 0;
             }
         }
-        return 0;
+        return 1;
     }
 
 private:
@@ -161,11 +174,19 @@ private:
                             message.error_code == protocol::parse_error ? "Parse error: not JSON" : "Invalid request"));
             break;
         case EMessage::Request:
-            forward_request(line, message);
+            // Not forwarded: it gets no reply for as long as the client listens,
+            // and it is the proxy that knows when the tools change.
+            if (Subscriptions::is_opened_by(message.method, message.parameters)) {
+                send_to_client(subscriptions_.open(message.id, message.parameters));
+            } else {
+                forward_request(line, message);
+            }
             break;
         case EMessage::Notification:
             if (message.method == "notifications/initialized") {
                 initialized_ = line;
+            } else if (message.method == "notifications/cancelled" && subscriptions_.close(message.parameters)) {
+                break;
             }
             [[fallthrough]];
         case EMessage::Response:
@@ -190,14 +211,17 @@ private:
         bool is_connected = server_->write_line(line);
         std::string reply_line;
         while (is_connected && server_->read_line(reply_line) == ERead::Line) {
-            send_to_client(reply_line);
             const Message reply = read_message(reply_line);
-            if (is_reply_to(request.id, reply)) {
-                if (is_initialize && reply.has_result) {
-                    initialize_ = line;
-                }
-                return;
+            if (!is_reply_to(request.id, reply)) {
+                send_to_client(reply_line);
+                continue;
             }
+            const bool has_capabilities = is_initialize || request.method == "server/discover";
+            send_to_client(has_capabilities ? declare_list_changes(reply_line) : reply_line);
+            if (is_initialize && reply.has_result) {
+                initialize_ = line;
+            }
+            return;
         }
         // The call may have done part of its work, so it is not made again.
         server_->kill();
@@ -219,7 +243,6 @@ private:
         } else if (stamp != current_) {
             reason = switch_to_new_build();
             if (reason.empty()) {
-                say("switched to the new build of the server");
                 return {};
             }
         }
@@ -236,8 +259,41 @@ private:
         return reason;
     }
 
+    // Called while the client sends nothing, so that it hears of a new tool
+    // without having to call another one first.
+    void look_for_new_build() {
+        const std::optional<Stamp> stamp = stamp_of(program_);
+        // A build may write the program several times: wait until it is left alone.
+        const bool is_settled = stamp == last_seen_;
+        last_seen_ = stamp;
+        if (!stamp || !is_settled || stamp == current_ || stamp == rejected_) {
+            return;
+        }
+        const std::string reason = switch_to_new_build();
+        // Anything else, such as a file in use, may be over at the next look.
+        if (stamp == rejected_) {
+            say(std::format("the new build of the server is not used: {}", reason));
+        }
+    }
+
     // Returns why the current server stays, or nothing.
     std::string switch_to_new_build() {
+        const std::string reason = start_new_build();
+        if (reason.empty()) {
+            say("switched to the new build of the server");
+            if (initialized_) {
+                send_to_client(list_changed_notification());
+            }
+            for (const std::string& notification : subscriptions_.list_changed_notifications()) {
+                send_to_client(notification);
+            }
+        }
+        return reason;
+    }
+
+    // Puts a server of the program as it is now in place of the current one, if
+    // any. Returns why it could not, or nothing.
+    std::string start_new_build() {
         const std::optional<Stamp> stamp = stamp_of(program_);
         std::string reason;
         const fs::path copy = copies_.add(program_, reason);
@@ -310,17 +366,22 @@ private:
     std::string name_;
     fs::path program_;
     std::vector<std::wstring> arguments_;
+    LineReader input_{GetStdHandle(STD_INPUT_HANDLE)};
 
     // Destroyed after the server, whose program is one of the copies.
     Copies copies_;
     fs::path copy_; // the one that server_ runs
     std::optional<Stamp> current_;
     std::optional<Stamp> rejected_;   // a build that did not start
+    std::optional<Stamp> last_seen_;  // by look_for_new_build()
     std::unique_ptr<Process> server_; // set once run() has started the first one
 
     // What a client that opens with initialize sent, for the servers to come.
     std::optional<std::string> initialize_;
     std::optional<std::string> initialized_;
+
+    // Where a client that does not is told that the tools changed.
+    Subscriptions subscriptions_;
 };
 
 } // namespace
@@ -332,7 +393,6 @@ int run(const std::vector<std::wstring>& command) {
         return 2;
     }
     // Messages pass through unchanged, line ends included.
-    _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
     // A build that lacks a DLL must fail, not open a message box and wait. The
     // server inherits this.

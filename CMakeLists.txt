@@ -38,10 +38,14 @@ if(WIN32)
     add_library(arcstone_mcp_proxy STATIC EXCLUDE_FROM_ALL
         src/proxy/copies.cpp
         src/proxy/copies.h
+        src/proxy/line_reader.h
+        src/proxy/line_reader_windows.cpp
         src/proxy/process.h
         src/proxy/process_windows.cpp
         src/proxy/proxy.cpp
         src/proxy/proxy.h
+        src/proxy/tool_list.cpp
+        src/proxy/tool_list.h
         src/proxy/windows_handle.h)
     target_compile_features(arcstone_mcp_proxy PUBLIC cxx_std_20)
     target_link_libraries(arcstone_mcp_proxy PRIVATE arcstone::mcp nlohmann_json::nlohmann_json)

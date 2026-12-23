@@ -42,8 +42,8 @@ While `run_stdio()` runs, only replies reach stdout: anything else printed there
 ## Rebuild a server while a client is connected
 
 A client keeps its server running, and Windows does not let a running program be overwritten.
-The proxy sits between the two, runs a copy of the server and switches to a new build at the
-next request:
+The proxy sits between the two, runs a copy of the server, switches to a new build and tells the
+client that the tools may have changed:
 
 ```
 client  <-- stdio -->  my_tool_mcp_proxy.exe  <-- stdio -->  copy of my_tool.exe
@@ -62,10 +62,15 @@ Give the client the proxy as its command, and the server's whole command as the 
 {"command": "my_tool_mcp_proxy.exe", "args": ["my_tool.exe", "mcp"]}
 ```
 
-- Messages pass through unchanged. The proxy answers only those that are not valid JSON-RPC.
-- Before each request it compares the date and size of the server program with those of its copy.
+- Messages pass through unchanged, except that the proxy adds `listChanged` to what a server with
+  tools says it can do. It answers `subscriptions/listen` and messages that are not valid JSON-RPC
+  itself.
+- Before each request, and every second while there is none, it compares the date and size of the
+  server program with those of its copy.
   A new build is started and has to answer before the old one is stopped; until it does, the old
   one answers and the proxy says why on stderr.
+- After a switch it sends `notifications/tools/list_changed`, whether or not the tools differ. A client
+  that supports it asks for the list again, and so sees new tools without reconnecting.
 - A new server gets the `initialize` message of the client again, if there was one.
 - If the server ends during a call, the client gets an error. The call is not made again.
 - The copies are in `<temporary folder>/<proxy name>`. They are deleted when the client leaves, or

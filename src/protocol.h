@@ -26,6 +26,7 @@ constexpr bool supports_initialize(std::string_view version) {
 inline constexpr std::string_view meta_protocol_version = "io.modelcontextprotocol/protocolVersion";
 inline constexpr std::string_view meta_client_capabilities = "io.modelcontextprotocol/clientCapabilities";
 inline constexpr std::string_view meta_server_info = "io.modelcontextprotocol/serverInfo";
+inline constexpr std::string_view meta_subscription_id = "io.modelcontextprotocol/subscriptionId";
 
 // How long a client may keep the list of tools: not at all, since a restarted
 // server may offer other tools.

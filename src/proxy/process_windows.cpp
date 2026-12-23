@@ -15,8 +15,6 @@ namespace {
 
 // How long a program may take to leave once its stdin is closed.
 constexpr std::chrono::milliseconds leave_time{3000};
-// How often a read with a time limit looks for data.
-constexpr std::chrono::milliseconds poll_interval{2};
 
 constexpr DWORD wait_time(std::chrono::milliseconds time) { return static_cast<DWORD>(time.count()); }
 
@@ -110,10 +108,11 @@ private:
 } // namespace
 
 struct Process::Handles {
-    Handle job; // Windows ends what is in it when its last handle closes
-    Handle process;
-    Handle input;  // their stdin
-    Handle output; // their stdout
+    Handle job{}; // Windows ends what is in it when its last handle closes
+    Handle process{};
+    Handle input{};  // their stdin
+    Handle output{}; // their stdout
+    LineReader output_lines{nullptr};
 };
 
 Process::Process(std::unique_ptr<Handles> handles) : handles_(std::move(handles)) {}
@@ -175,6 +174,7 @@ std::unique_ptr<Process> Process::start(const std::filesystem::path& program,
     handles->process = Handle(information.hProcess);
     handles->input = std::move(input.ours);
     handles->output = std::move(output.ours);
+    handles->output_lines = LineReader(handles->output.get());
     return std::unique_ptr<Process>(new Process(std::move(handles)));
 }
 
@@ -194,39 +194,7 @@ bool Process::write_line(std::string_view line) {
 }
 
 ERead Process::read_line(std::string& line, std::optional<std::chrono::milliseconds> time_limit) {
-    const auto start_time = std::chrono::steady_clock::now();
-    std::vector<char> block(64 * 1024);
-    std::size_t searched = 0;
-    for (;;) {
-        const std::size_t end = received_.find('\n', searched);
-        if (end != std::string::npos) {
-            line.assign(received_, 0, end);
-            received_.erase(0, end + 1);
-            return ERead::Line;
-        }
-        searched = received_.size();
-        if (!handles_->output.is_open()) {
-            return ERead::Closed;
-        }
-        if (time_limit) {
-            DWORD available = 0;
-            if (!PeekNamedPipe(handles_->output.get(), nullptr, 0, nullptr, &available, nullptr)) {
-                return ERead::Closed;
-            }
-            if (available == 0) {
-                if (std::chrono::steady_clock::now() - start_time >= *time_limit) {
-                    return ERead::TimedOut;
-                }
-                Sleep(wait_time(poll_interval));
-                continue;
-            }
-        }
-        DWORD size = 0;
-        if (!ReadFile(handles_->output.get(), block.data(), static_cast<DWORD>(block.size()), &size, nullptr)) {
-            return ERead::Closed;
-        }
-        received_.append(block.data(), size);
-    }
+    return handles_->output.is_open() ? handles_->output_lines.read_line(line, time_limit) : ERead::Closed;
 }
 
 bool Process::is_running() const { return WaitForSingleObject(handles_->process.get(), 0) == WAIT_TIMEOUT; }
