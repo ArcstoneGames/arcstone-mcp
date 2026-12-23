@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "proxy.h"
 
+#include "../client_input.h"
 #include "../protocol.h"
 #include "copies.h"
-#include "line_reader.h"
 #include "process.h"
 #include "tool_list.h"
 
@@ -37,6 +37,9 @@ constexpr std::chrono::seconds answer_time{10};
 
 // How often the proxy looks for a new build while the client sends nothing.
 constexpr std::chrono::seconds check_interval{1};
+
+// How often it looks, during a call, whether the client cancelled it.
+constexpr std::chrono::milliseconds cancellation_interval{100};
 
 // The id of the proxy's own request, which no client sees.
 constexpr std::string_view check_id = "arcstone-mcp-proxy";
@@ -210,7 +213,7 @@ private:
         }
         bool is_connected = server_->write_line(line);
         std::string reply_line;
-        while (is_connected && server_->read_line(reply_line) == ERead::Line) {
+        while (is_connected && read_reply_line(reply_line, request.id)) {
             const Message reply = read_message(reply_line);
             if (!is_reply_to(request.id, reply)) {
                 send_to_client(reply_line);
@@ -229,6 +232,21 @@ private:
         send_to_client(error_reply(request.id, protocol::internal_error,
                                    "The server ended during this call, which may have done part of its work. "
                                    "It was not made again. The next call starts the server again."));
+    }
+
+    // The next line of the server while it answers a request. If the client
+    // cancels the request, the server is told at once; whatever else the client
+    // sends waits for the reply. Returns false if the server ended.
+    bool read_reply_line(std::string& line, const Json& request_id) {
+        for (;;) {
+            if (const auto cancellation = input_.take_cancellation(request_id.dump())) {
+                server_->write_line(*cancellation);
+            }
+            const ERead read = server_->read_line(line, cancellation_interval);
+            if (read != ERead::TimedOut) {
+                return read == ERead::Line;
+            }
+        }
     }
 
     // Sees to it that a server runs, of the newest build that works. Returns why
@@ -366,7 +384,7 @@ private:
     std::string name_;
     fs::path program_;
     std::vector<std::wstring> arguments_;
-    LineReader input_{GetStdHandle(STD_INPUT_HANDLE)};
+    ClientInput input_{GetStdHandle(STD_INPUT_HANDLE)};
 
     // Destroyed after the server, whose program is one of the copies.
     Copies copies_;

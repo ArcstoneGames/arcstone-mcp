@@ -32,6 +32,24 @@ text.
 Set `is_read_only` on a tool that changes nothing: a client may then allow it where it refuses
 others, as Claude Code does in plan mode. Calls still run one at a time.
 
+A tool that takes long can stop when the client cancels its call, as when the user interrupts it:
+
+```cpp
+.handler = [](const arcstone::mcp::Arguments& arguments) {
+    while (is_waiting()) {
+        if (arguments.is_cancelled()) {
+            return arcstone::mcp::error("cancelled: nothing was changed");
+        }
+        // wait a little, or do a part of the work
+    }
+    return arcstone::mcp::text(answer);
+}
+```
+
+Asking costs little. Do it on the thread that the handler was called on, and only during the call. A
+tool that never asks runs to its end. A cancelled call still gets its answer, which the protocol tells
+clients to ignore. This works with `run_stdio()` only: elsewhere `is_cancelled()` is always false.
+
 In CMake:
 
 ```cmake
@@ -82,6 +100,8 @@ Give the client the proxy as its command, and the server's whole command as the 
   that supports it asks for the list again, and so sees new tools without reconnecting.
 - A client reads the `instructions` only when it connects. It gets changed ones once it reconnects.
 - A new server gets the `initialize` message of the client again, if there was one.
+- If the client cancels the call that is under way, the server is told at once. Whatever else the
+  client sends during a call waits until it is over.
 - If the server ends during a call, the client gets an error. The call is not made again.
 - The copies are in `<temporary folder>/<proxy name>`. They are deleted when the client leaves, or
   by the next proxy of that name if this one was killed. The server ends with the proxy.

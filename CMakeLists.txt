@@ -21,11 +21,20 @@ function(arcstone_mcp_set_warnings target)
 endfunction()
 
 add_library(arcstone_mcp STATIC
+    src/client_input.cpp
+    src/client_input.h
+    src/line_reader.cpp
+    src/line_reader.h
+    src/protocol.h
     src/server.cpp
     src/stdio.cpp
-    src/protocol.h
     include/arcstone/mcp.h)
 add_library(arcstone::mcp ALIAS arcstone_mcp)
+if(WIN32)
+    target_sources(arcstone_mcp PRIVATE src/line_reader_windows.cpp)
+else()
+    target_sources(arcstone_mcp PRIVATE src/line_reader_posix.cpp)
+endif()
 target_include_directories(arcstone_mcp PUBLIC include)
 target_compile_features(arcstone_mcp PUBLIC cxx_std_20)
 target_link_libraries(arcstone_mcp PRIVATE nlohmann_json::nlohmann_json)
@@ -38,8 +47,6 @@ if(WIN32)
     add_library(arcstone_mcp_proxy STATIC EXCLUDE_FROM_ALL
         src/proxy/copies.cpp
         src/proxy/copies.h
-        src/proxy/line_reader.h
-        src/proxy/line_reader_windows.cpp
         src/proxy/process.h
         src/proxy/process_windows.cpp
         src/proxy/proxy.cpp

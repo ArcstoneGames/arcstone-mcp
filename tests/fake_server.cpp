@@ -64,6 +64,22 @@ int main(int argument_count, char** arguments) {
                          std::_Exit(3);
                      }});
 
+    server.add_tool({.name = "wait_for_cancellation",
+                     .description = "",
+                     .parameters = {},
+                     .handler = [](const mcp::Arguments& given) {
+                         for (int count = 0; count < 1000; ++count) {
+                             if (given.is_cancelled()) {
+                                 return mcp::text("cancelled");
+                             }
+                             std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                         }
+                         return mcp::text("not cancelled");
+                     }});
+    if (argument_count == 2 && arguments[1] == std::string_view("run_stdio")) {
+        return server.run_stdio();
+    }
+
     // run() with a look at the notifications, which the library ignores.
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);

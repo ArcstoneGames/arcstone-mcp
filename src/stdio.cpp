@@ -1,13 +1,13 @@
 // Copyright 2026 Arcstone Games
 // SPDX-License-Identifier: Apache-2.0
 #include "arcstone/mcp.h"
+#include "client_input.h"
 
 #include <cstdio>
 #include <iostream>
 #include <streambuf>
 
 #ifdef _WIN32
-#include <fcntl.h>
 #include <io.h>
 #else
 #include <unistd.h>
@@ -21,10 +21,12 @@ namespace {
 int duplicate(int descriptor) { return _dup(descriptor); }
 int redirect(int from, int to) { return _dup2(from, to); }
 std::FILE* open_for_writing(int descriptor) { return _fdopen(descriptor, "wb"); }
+FileHandle standard_input() { return reinterpret_cast<FileHandle>(_get_osfhandle(_fileno(stdin))); }
 #else
 int duplicate(int descriptor) { return dup(descriptor); }
 int redirect(int from, int to) { return dup2(from, to); }
 std::FILE* open_for_writing(int descriptor) { return fdopen(descriptor, "wb"); }
+FileHandle standard_input() { return STDIN_FILENO; }
 #endif
 
 constexpr int standard_output = 1;
@@ -54,9 +56,6 @@ private:
 } // namespace
 
 int Server::run_stdio() {
-#ifdef _WIN32
-    _setmode(_fileno(stdin), _O_BINARY);
-#endif
     // Keep the real stdout for the replies, and point stdout at stderr.
     std::cout.flush();
     std::fflush(stdout);
@@ -69,7 +68,14 @@ int Server::run_stdio() {
 
     FileBuffer buffer(replies);
     std::ostream output(&buffer);
-    const int result = run(std::cin, output);
+    // Read without std::cin, which cannot look ahead.
+    ClientInput input(standard_input());
+    take_cancellation_ = [&input](std::string_view request_id) {
+        return input.take_cancellation(request_id).has_value();
+    };
+    const int result =
+        answer_lines([&input](std::string& line) { return input.read_line(line) == ERead::Line; }, output);
+    take_cancellation_ = {};
 
     std::cout.flush();
     std::fflush(stdout);

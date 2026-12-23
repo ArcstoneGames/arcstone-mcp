@@ -26,7 +26,7 @@ namespace {
 namespace fs = std::filesystem;
 namespace proxy = arcstone::mcp::proxy;
 using Json = nlohmann::json;
-using proxy::ERead;
+using arcstone::mcp::ERead;
 using proxy::Process;
 
 // Longer than the proxy waits for a server that does not answer.
@@ -413,6 +413,42 @@ TEST_CASE("a call during which the server ends is not made again") {
         fs::remove(folder.server());
         CHECK(client.call("crash", {{"file", trace.string()}}).contains("error"));
         CHECK(client.text("build") == "first");
+    }
+}
+
+TEST_CASE("the server hears at once that the client cancelled a call") {
+    const Folder folder;
+    folder.build(FIRST_SERVER);
+    for (const EClient kind : {EClient::Initialize, EClient::Stateless}) {
+        Client client(folder, kind, {L"run_stdio"});
+        const auto cancel = [&client](const Json& request_id) {
+            client.send(Json{{"jsonrpc", "2.0"},
+                             {"method", "notifications/cancelled"},
+                             {"params", {{"requestId", request_id}, {"reason", "stop"}}}}
+                            .dump());
+        };
+        // Two calls, one sent while the other runs, cancelled in the other
+        // order, and a call that is not cancelled.
+        const std::string first_call = client.call_message("wait_for_cancellation");
+        const std::string second_call = client.call_message("wait_for_cancellation");
+        const std::string last_call = client.call_message("build");
+        const Json first_id = Json::parse(first_call)["id"];
+        const Json second_id = Json::parse(second_call)["id"];
+        client.send(first_call);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300)); // it is under way
+        client.send(second_call);
+        client.send(last_call);
+        cancel(second_id);
+        cancel(std::to_string(first_id.get<int>())); // no request has this ID, which is a string
+        CHECK(client.notifications(std::chrono::milliseconds(300)).empty()); // nothing came
+        cancel(first_id);
+        for (const auto& [message, expected] :
+             {std::pair(first_call, "cancelled"), {second_call, "cancelled"}, {last_call, "first"}}) {
+            const Json reply = Json::parse(client.receive());
+            CHECK(reply["id"] == Json::parse(message)["id"]);
+            CHECK(reply["result"]["content"][0]["text"] == expected);
+        }
+        CHECK(client.leave() == 0);
     }
 }
 

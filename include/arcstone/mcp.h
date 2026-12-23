@@ -59,7 +59,8 @@ public:
     using Values = std::map<std::string, Value, std::less<>>;
 
     Arguments() = default;
-    explicit Arguments(Values values) : values_(std::move(values)) {}
+    explicit Arguments(Values values, std::function<bool()> is_cancelled = {})
+        : values_(std::move(values)), is_cancelled_(std::move(is_cancelled)) {}
 
     bool has(std::string_view name) const { return values_.find(name) != values_.end(); }
     std::string string(std::string_view name) const { return get<std::string>(name); }
@@ -67,6 +68,10 @@ public:
     double number(std::string_view name) const { return get<double>(name); }
     bool boolean(std::string_view name) const { return get<bool>(name); }
     std::vector<std::string> string_list(std::string_view name) const { return get<std::vector<std::string>>(name); }
+
+    // Whether the client gave up this call. Ask only during the call, on the
+    // handler's thread. Always false outside run_stdio().
+    bool is_cancelled() const { return is_cancelled_ && is_cancelled_(); }
 
 private:
     // Asking for another type than the parameter's throws, which the caller of
@@ -78,6 +83,7 @@ private:
     }
 
     Values values_;
+    std::function<bool()> is_cancelled_;
 };
 
 struct ToolResult {
@@ -131,9 +137,14 @@ public:
     int run_stdio();
 
 private:
+    int answer_lines(const std::function<bool(std::string&)>& read_line, std::ostream& output);
+
     ServerInfo info_;
     std::vector<Tool> tools_;
     bool is_initialized_ = false; // the client opened with "initialize"
+    // Whether the client's cancellation of a request has come: set by
+    // run_stdio(). The ID is as in JSON. True only once for each cancellation.
+    std::function<bool(std::string_view request_id)> take_cancellation_;
 };
 
 } // namespace arcstone::mcp

@@ -5,7 +5,7 @@
 // A program run by this one, which talks to it in lines on its stdin and
 // stdout. Windows only for now (process_windows.cpp).
 
-#include "line_reader.h"
+#include "../line_reader.h"
 
 #include <chrono>
 #include <filesystem>

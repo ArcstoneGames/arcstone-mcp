@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <exception>
 #include <format>
+#include <functional>
 #include <iostream>
 #include <istream>
 #include <limits>
@@ -134,7 +135,7 @@ std::string list_values(const std::vector<std::string>& values) {
 // Checks the arguments of a call against the tool's parameters and runs it.
 // What is wrong with them is a failed call, not a protocol error, so that the
 // model that made the call reads it and tries again.
-ToolResult call(const Tool& tool, const Json& given) {
+ToolResult call(const Tool& tool, const Json& given, const std::function<bool()>& is_cancelled) {
     for (const auto& [name, value] : given.items()) {
         bool is_known = false;
         for (const Parameter& parameter : tool.parameters) {
@@ -170,7 +171,7 @@ ToolResult call(const Tool& tool, const Json& given) {
         values.emplace(parameter.name, std::move(*read));
     }
     try {
-        return tool.handler(Arguments(std::move(values)));
+        return tool.handler(Arguments(std::move(values), is_cancelled));
     } catch (const std::exception& exception) {
         return error(std::format("{} failed: {}", tool.name, exception.what()));
     } catch (...) {
@@ -234,7 +235,7 @@ Reply list_tools(const std::vector<Tool>& tools, const Json& parameters) {
     return succeed({{"tools", std::move(list)}});
 }
 
-Reply call_tool(const std::vector<Tool>& tools, const Json& parameters) {
+Reply call_tool(const std::vector<Tool>& tools, const Json& parameters, const std::function<bool()>& is_cancelled) {
     const std::string* name = find_string(parameters, "name");
     if (name == nullptr) {
         return refuse(protocol::invalid_parameters, "tools/call needs the name of a tool");
@@ -245,7 +246,8 @@ Reply call_tool(const std::vector<Tool>& tools, const Json& parameters) {
     }
     for (const Tool& tool : tools) {
         if (tool.name == *name) {
-            const ToolResult result = call(tool, given != nullptr && given->is_object() ? *given : Json::object());
+            const ToolResult result =
+                call(tool, given != nullptr && given->is_object() ? *given : Json::object(), is_cancelled);
             const Json content = {{"type", "text"}, {"text", result.text}};
             return succeed({{"content", Json::array({content})}, {"isError", result.is_error}});
         }
@@ -270,7 +272,7 @@ void add_instructions(Json& result, const ServerInfo& info) {
 
 // A request that names its revision: it stands on its own.
 Reply answer_stateless(const ServerInfo& info, const std::vector<Tool>& tools, std::string_view method,
-                       const Json& parameters, const Json& meta) {
+                       const Json& parameters, const Json& meta, const std::function<bool()>& is_cancelled) {
     const std::string* version = find_string(meta, protocol::meta_protocol_version);
     const Json* client = find(meta, protocol::meta_client_capabilities);
     // The version is looked at first: another revision may require other fields.
@@ -295,7 +297,7 @@ Reply answer_stateless(const ServerInfo& info, const std::vector<Tool>& tools, s
         reply = list_tools(tools, parameters);
         is_cacheable = true;
     } else if (method == "tools/call") {
-        reply = call_tool(tools, parameters);
+        reply = call_tool(tools, parameters, is_cancelled);
     } else {
         return unknown_method(method);
     }
@@ -354,8 +356,8 @@ std::optional<std::string> Server::handle(std::string_view message_text) {
     if (json_rpc == nullptr || *json_rpc != "2.0") {
         return response(id, refuse(protocol::invalid_request, "Invalid request: jsonrpc must be \"2.0\""));
     }
-    // A notification takes no reply. None needs anything done: a call is over
-    // before the next message is read, so there is nothing left to cancel.
+    // A notification takes no reply. None needs anything done: a cancellation
+    // that gets here came too late, or for a call that did not ask.
     if (id == nullptr) {
         return std::nullopt;
     }
@@ -364,6 +366,12 @@ std::optional<std::string> Server::handle(std::string_view message_text) {
     const Json* given = find(message, "params");
     const Json& parameters = given != nullptr ? *given : no_parameters;
     const Json* meta = find(parameters, "_meta");
+    // The cancellation comes once, but a tool may ask again.
+    bool was_cancelled = false;
+    const auto is_cancelled = [this, id, &was_cancelled] {
+        was_cancelled = was_cancelled || (take_cancellation_ && take_cancellation_(id->dump()));
+        return was_cancelled;
+    };
 
     if (*method == "initialize") {
         Reply reply = initialize(info_, parameters);
@@ -371,7 +379,7 @@ std::optional<std::string> Server::handle(std::string_view message_text) {
         return response(id, std::move(reply));
     }
     if (meta != nullptr && find(*meta, protocol::meta_protocol_version) != nullptr) {
-        return response(id, answer_stateless(info_, tools_, *method, parameters, *meta));
+        return response(id, answer_stateless(info_, tools_, *method, parameters, *meta, is_cancelled));
     }
     if (*method == "ping") {
         return response(id, succeed(Json::object()));
@@ -386,14 +394,18 @@ std::optional<std::string> Server::handle(std::string_view message_text) {
         return response(id, list_tools(tools_, parameters));
     }
     if (*method == "tools/call") {
-        return response(id, call_tool(tools_, parameters));
+        return response(id, call_tool(tools_, parameters, is_cancelled));
     }
     return response(id, unknown_method(*method));
 }
 
 int Server::run(std::istream& input, std::ostream& output) {
+    return answer_lines([&input](std::string& line) { return static_cast<bool>(std::getline(input, line)); }, output);
+}
+
+int Server::answer_lines(const std::function<bool(std::string&)>& read_line, std::ostream& output) {
     std::string line;
-    while (std::getline(input, line)) {
+    while (read_line(line)) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }

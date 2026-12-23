@@ -313,3 +313,15 @@ TEST_CASE("run answers one line per request and skips empty lines") {
     }
     CHECK(count == 2);
 }
+
+TEST_CASE("a call is not cancelled unless whoever makes it says so") {
+    CHECK_FALSE(mcp::Arguments().is_cancelled());
+    CHECK(mcp::Arguments({}, [] { return true; }).is_cancelled());
+
+    mcp::Server server({.name = "test", .version = "1"});
+    server.add_tool({.name = "ask", .handler = [](const mcp::Arguments& arguments) {
+                         return mcp::text(arguments.is_cancelled() ? "cancelled" : "not cancelled");
+                     }});
+    send(server, initialize("2025-11-25"));
+    CHECK(text_of(send(server, request("tools/call", {{"name", "ask"}}))) == "not cancelled");
+}
