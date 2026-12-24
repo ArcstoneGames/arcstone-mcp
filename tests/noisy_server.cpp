@@ -34,5 +34,16 @@ int main() {
                          // Whoever asks again gets the same answer.
                          return arcstone::mcp::text(arguments.is_cancelled() ? "cancelled" : "forgotten");
                      }});
+    server.add_tool({.name = "work",
+                     .description = "Reports its progress",
+                     .parameters = {},
+                     .handler = [](const arcstone::mcp::Arguments& arguments) -> arcstone::mcp::ToolResult {
+                         arguments.report_progress(2, 4);
+                         std::this_thread::sleep_for(std::chrono::milliseconds(150)); // the next may be sent
+                         arguments.report_progress(2, 4);
+                         arguments.report_progress(1, 4);
+                         arguments.report_progress(4, 4);
+                         return arcstone::mcp::text("worked");
+                     }});
     return server.run_stdio();
 }

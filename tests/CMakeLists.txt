@@ -7,8 +7,8 @@ target_link_libraries(arcstone_mcp_tests PRIVATE arcstone::mcp Catch2::Catch2Wit
 arcstone_mcp_set_warnings(arcstone_mcp_tests)
 catch_discover_tests(arcstone_mcp_tests)
 
-# A server on the real stdin and stdout, with a tool that prints to stdout and
-# one that waits until it is cancelled.
+# A server on the real stdin and stdout, with a tool that prints to stdout, one
+# that waits until it is cancelled and one that reports its progress.
 add_executable(noisy_server noisy_server.cpp)
 target_link_libraries(noisy_server PRIVATE arcstone::mcp)
 arcstone_mcp_set_warnings(noisy_server)
@@ -20,6 +20,10 @@ add_test(NAME stdio.a_cancelled_call_can_stop
     COMMAND "${CMAKE_COMMAND}" "-DSERVER=$<TARGET_FILE:noisy_server>"
         "-DSESSION=${CMAKE_CURRENT_SOURCE_DIR}/cancelled_session.jsonl"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cancel_test.cmake")
+add_test(NAME stdio.a_call_reports_its_progress
+    COMMAND "${CMAKE_COMMAND}" "-DSERVER=$<TARGET_FILE:noisy_server>"
+        "-DSESSION=${CMAKE_CURRENT_SOURCE_DIR}/progress_session.jsonl"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/progress_test.cmake")
 
 # The proxy, with a server program that the tests replace.
 if(WIN32)

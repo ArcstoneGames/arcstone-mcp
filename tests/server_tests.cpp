@@ -1,11 +1,14 @@
 // Copyright 2026 Arcstone Games
 // SPDX-License-Identifier: Apache-2.0
 #include "arcstone/mcp.h"
+#include "progress.h"
 #include "protocol.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
+#include <chrono>
+#include <cstdint>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -20,6 +23,18 @@ static_assert(!mcp::protocol::supports_initialize("2025-03-26"));
 static_assert(mcp::protocol::schema_type(mcp::EType::StringList) == "array");
 static_assert(!mcp::text("yes").is_error);
 static_assert(mcp::error("no").is_error);
+
+// The first report of progress is sent, then those that are further and not too
+// soon after the last one sent.
+static_assert([] {
+    using std::chrono::milliseconds;
+    constexpr mcp::ProgressLimit::Clock::time_point start{};
+    mcp::ProgressLimit limit;
+    return limit.take(0, start) && !limit.take(1, start + milliseconds(99)) &&
+           limit.take(2, start + milliseconds(100)) && !limit.take(2, start + milliseconds(500)) &&
+           !limit.take(1, start + milliseconds(500)) && !limit.take(3, start + milliseconds(199)) &&
+           limit.take(3, start + milliseconds(200));
+}());
 
 namespace {
 
@@ -312,6 +327,13 @@ TEST_CASE("run answers one line per request and skips empty lines") {
         ++count;
     }
     CHECK(count == 2);
+}
+
+TEST_CASE("without a client that asks for it, progress goes nowhere") {
+    mcp::Arguments().report_progress(1, 2);
+    std::uint64_t reported = 0;
+    mcp::Arguments({}, {}, [&reported](std::uint64_t done, std::uint64_t) { reported = done; }).report_progress(1, 2);
+    CHECK(reported == 1);
 }
 
 TEST_CASE("a call is not cancelled unless whoever makes it says so") {

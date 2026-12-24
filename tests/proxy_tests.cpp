@@ -452,6 +452,22 @@ TEST_CASE("the server hears at once that the client cancelled a call") {
     }
 }
 
+TEST_CASE("the client gets the progress of a call before its reply") {
+    const Folder folder;
+    folder.build(FIRST_SERVER);
+    for (const EClient kind : {EClient::Initialize, EClient::Stateless}) {
+        Client client(folder, kind, {L"run_stdio"});
+        Json call = Json::parse(client.call_message("work"));
+        call["params"]["_meta"]["progressToken"] = "work";
+        client.send(call.dump());
+        CHECK(client.next_notification() ==
+              Json{{"jsonrpc", "2.0"},
+                   {"method", "notifications/progress"},
+                   {"params", {{"progressToken", "work"}, {"progress", 1}, {"total", 2}}}});
+        CHECK(Json::parse(client.receive())["result"]["content"][0]["text"] == "worked");
+    }
+}
+
 TEST_CASE("nothing is left once the client leaves") {
     const Folder folder;
     folder.build(FIRST_SERVER);

@@ -50,6 +50,15 @@ Asking costs little. Do it on the thread that the handler was called on, and onl
 tool that never asks runs to its end. A cancelled call still gets its answer, which the protocol tells
 clients to ignore. This works with `run_stdio()` only: elsewhere `is_cancelled()` is always false.
 
+Such a tool can also say how far it is, in any unit, which Claude Code, for one, shows as a bar:
+
+```cpp
+arguments.report_progress(written_bytes, total_bytes);
+```
+
+Report as often as you like, on the handler's thread as well. The client gets at most ten reports a
+second, each further than the last, and none if it did not ask for them.
+
 In CMake:
 
 ```cmake
@@ -61,10 +70,11 @@ target_link_libraries(my_tool PRIVATE arcstone::mcp)
 
 Tools only, over stdio, one call at a time. It serves clients that open with `initialize`
 (revisions 2025-06-18 and 2025-11-25) and clients of revision 2026-07-28 (`server/discover`,
-the revision on every request). Not offered: resources, prompts, progress, pagination,
-message batches, HTTP.
+the revision on every request). Not offered: resources, prompts, pagination, message batches,
+HTTP.
 
-While `run_stdio()` runs, only replies reach stdout: anything else printed there goes to stderr.
+While `run_stdio()` runs, only messages to the client reach stdout: anything else printed there goes
+to stderr.
 
 ## Rebuild a server while a client is connected
 

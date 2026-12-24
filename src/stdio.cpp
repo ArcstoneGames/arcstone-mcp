@@ -73,9 +73,11 @@ int Server::run_stdio() {
     take_cancellation_ = [&input](std::string_view request_id) {
         return input.take_cancellation(request_id).has_value();
     };
+    send_ = [&output](std::string_view message) { output << message << '\n' << std::flush; };
     const int result =
         answer_lines([&input](std::string& line) { return input.read_line(line) == ERead::Line; }, output);
     take_cancellation_ = {};
+    send_ = {};
 
     std::cout.flush();
     std::fflush(stdout);

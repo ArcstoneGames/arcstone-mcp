@@ -57,10 +57,13 @@ class Arguments {
 public:
     using Value = std::variant<std::string, std::int64_t, double, bool, std::vector<std::string>>;
     using Values = std::map<std::string, Value, std::less<>>;
+    using IsCancelled = std::function<bool()>;
+    using ReportProgress = std::function<void(std::uint64_t done, std::uint64_t total)>;
 
     Arguments() = default;
-    explicit Arguments(Values values, std::function<bool()> is_cancelled = {})
-        : values_(std::move(values)), is_cancelled_(std::move(is_cancelled)) {}
+    explicit Arguments(Values values, IsCancelled is_cancelled = {}, ReportProgress report_progress = {})
+        : values_(std::move(values)), is_cancelled_(std::move(is_cancelled)),
+          report_progress_(std::move(report_progress)) {}
 
     bool has(std::string_view name) const { return values_.find(name) != values_.end(); }
     std::string string(std::string_view name) const { return get<std::string>(name); }
@@ -73,6 +76,14 @@ public:
     // handler's thread. Always false outside run_stdio().
     bool is_cancelled() const { return is_cancelled_ && is_cancelled_(); }
 
+    // Tells the client how far the call is, in any unit. Call it as often as you
+    // like. The rules of is_cancelled() apply.
+    void report_progress(std::uint64_t done, std::uint64_t total) const {
+        if (report_progress_) {
+            report_progress_(done, total);
+        }
+    }
+
 private:
     // Asking for another type than the parameter's throws, which the caller of
     // the tool sees as a failed call.
@@ -83,7 +94,8 @@ private:
     }
 
     Values values_;
-    std::function<bool()> is_cancelled_;
+    IsCancelled is_cancelled_;
+    ReportProgress report_progress_;
 };
 
 struct ToolResult {
@@ -132,8 +144,9 @@ public:
     // a reply could not be written.
     int run(std::istream& input, std::ostream& output);
 
-    // run() on stdin and stdout. Only replies reach stdout: whatever else is
-    // printed there while it runs, by a tool or a library, goes to stderr.
+    // run() on stdin and stdout. Only messages to the client reach stdout:
+    // whatever else is printed there while it runs, by a tool or a library, goes
+    // to stderr.
     int run_stdio();
 
 private:
@@ -145,6 +158,8 @@ private:
     // Whether the client's cancellation of a request has come: set by
     // run_stdio(). The ID is as in JSON. True only once for each cancellation.
     std::function<bool(std::string_view request_id)> take_cancellation_;
+    // Sends a message during a call: set by run_stdio().
+    std::function<void(std::string_view message)> send_;
 };
 
 } // namespace arcstone::mcp

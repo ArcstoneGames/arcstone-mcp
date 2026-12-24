@@ -25,6 +25,7 @@ add_library(arcstone_mcp STATIC
     src/client_input.h
     src/line_reader.cpp
     src/line_reader.h
+    src/progress.h
     src/protocol.h
     src/server.cpp
     src/stdio.cpp

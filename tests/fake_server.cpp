@@ -76,6 +76,10 @@ int main(int argument_count, char** arguments) {
                          }
                          return mcp::text("not cancelled");
                      }});
+    server.add_tool({.name = "work", .description = "", .parameters = {}, .handler = [](const mcp::Arguments& given) {
+                         given.report_progress(1, 2);
+                         return mcp::text("worked");
+                     }});
     if (argument_count == 2 && arguments[1] == std::string_view("run_stdio")) {
         return server.run_stdio();
     }
